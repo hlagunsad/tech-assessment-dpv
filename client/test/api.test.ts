@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiFetch } from '@/lib/api'
+import { ApiError, apiFetch, messageFor } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
 
 vi.mock('@/lib/supabase', () => ({
@@ -64,6 +64,54 @@ describe('apiFetch', () => {
     expect(error).toMatchObject({ status: 403, code: 'FORBIDDEN', message: 'You do not have permission to do this.' })
   })
 
+  it('keeps the fields a validation error names, with their messages', async () => {
+    signedInWith('token-123')
+    respond(
+      400,
+      JSON.stringify({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Some fields are not valid.',
+          fields: {
+            revenue: 'Enter an amount of 0 or more, with at most 2 decimals.',
+            driverName: "Enter the driver's name (up to 100 characters).",
+          },
+        },
+      }),
+    )
+
+    const error = await apiFetch('/api/trips', { method: 'POST' }).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).fields).toEqual({
+      revenue: 'Enter an amount of 0 or more, with at most 2 decimals.',
+      driverName: "Enter the driver's name (up to 100 characters).",
+    })
+  })
+
+  it('has no fields when the error names none', async () => {
+    signedInWith('token-123')
+    respond(403, JSON.stringify({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do this.' } }))
+
+    const error = (await apiFetch('/api/trips').catch((e: unknown) => e)) as ApiError
+
+    expect(error.fields).toBeUndefined()
+  })
+
+  it('drops a field message that is not text', async () => {
+    signedInWith('token-123')
+    respond(
+      400,
+      JSON.stringify({
+        error: { code: 'VALIDATION_ERROR', message: 'Some fields are not valid.', fields: { status: 'Choose Scheduled, Completed or Cancelled.', odd: 42 } },
+      }),
+    )
+
+    const error = (await apiFetch('/api/trips').catch((e: unknown) => e)) as ApiError
+
+    expect(error.fields).toEqual({ status: 'Choose Scheduled, Completed or Cancelled.' })
+  })
+
   it('still gives a plain ApiError when the failure is not in the API shape (a proxy page, say)', async () => {
     signedInWith('token-123')
     respond(502, '<html>Bad gateway</html>', 'text/html')
@@ -72,5 +120,17 @@ describe('apiFetch', () => {
 
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ status: 502, code: 'HTTP_ERROR', message: 'Something went wrong. Please try again.' })
+  })
+})
+
+describe('messageFor', () => {
+  it("gives an ApiError's own message", () => {
+    expect(messageFor(new ApiError(401, 'UNAUTHENTICATED', 'Your sign-in has expired. Please sign in again.'))).toBe(
+      'Your sign-in has expired. Please sign in again.',
+    )
+  })
+
+  it('says the server could not be reached for anything else (fetch fails with a TypeError when offline)', () => {
+    expect(messageFor(new TypeError('Failed to fetch'))).toBe('Could not reach the server. Check your connection and try again.')
   })
 })

@@ -2,6 +2,63 @@
 
 Updated at the end of each card. Newest first.
 
+## Trips page: TAH-25, 26, 28, 29 (screens), with TAH-24, 30 and 31 (2026-12-09)
+
+The second of the two Trips pull requests: the page, built on the API from the first.
+
+| Card | Criterion (screen part) | How it is checked | Result |
+|---|---|---|---|
+| TAH-24 | Both layouts approved, including the Viewer's without the add and status controls | Screenshots as Admin and Viewer at desktop and phone width, plus the dialog showing errors | Approved by the user as built |
+| TAH-24 | Trips has its own address and Add trip opens from it | Tests; live | Pass |
+| TAH-25 | Every trip, newest date first, with all eight fields | Tests (column order, rows in the API's order); live: 15 trips, TRP-0015 (2026-12-19) first | Pass |
+| TAH-25 | Revenue and operating cost as USD with two decimals | Tests (`$1,140.75`, `$0.00`, `$99,999,999.99` exactly); live | Pass |
+| TAH-25 | A trip's date is the same as in the database, whatever the time zone | A test that runs in Hawaii time (UTC-10) and fails if the date goes through `new Date()` | Pass |
+| TAH-25 | Both roles get the same rows | Tests; live as Admin and as Viewer | Pass |
+| TAH-25 | "No trips yet" when there are none | Test | Pass |
+| TAH-26 | Completed shows only completed trips; All shows everything again | Tests; live: Completed 8, Cancelled 3, All 15 | Pass |
+| TAH-26 | The chosen status stays after a reload | Test (the status is read from the address); live reload of `?status=Completed` | Pass |
+| TAH-26 | No match shows "No trips match this filter." with a way to clear it | Test | Pass |
+| TAH-26 | A status outside the three, typed into the address | Test; live: `?status=Bogus` shows All and is never sent to the API (the API's 400 for it was checked in PR #12) | Pass |
+| TAH-28 | A valid trip is saved, gets the next TRP code and appears without a reload | Tests (the exact body sent, the row in date order, the toast); live: TRP-0017, one POST (201) and no second request for the list | Pass |
+| TAH-28 | Negative money, a missing date, route or driver, and fractional or negative passengers are refused next to the field | 18 form-rule tests and page tests; live: an empty driver and a revenue of -5 shown next to their fields, nothing sent, focus on the first bad field | Pass |
+| TAH-28 | The server's field errors appear next to the fields | Test with a 400 that names fields; a field the form doesn't have goes to the form message | Pass |
+| TAH-28 | A Viewer gets no Add trip button, and a Viewer's request sent by hand gets 403 | Tests; live as Viewer: no button, a hand-made POST got 403 | Pass |
+| TAH-28 | Passengers, revenue and operating cost can each be 0 | Form-rule and page tests | Pass |
+| TAH-29 | A new status shows on the row at once | Tests; live: TRP-0017 Scheduled → Completed → Scheduled, PATCH 200 each time | Pass |
+| TAH-29 | If the save fails, the row goes back to its old status and a message says so | Tests, including a slow failed change on one row that must not undo a saved change on another | Pass |
+| TAH-29 | A Viewer sees the status as a label only, and a Viewer's request sent by hand gets 403 | Tests; live as Viewer: labels only, a hand-made PATCH got 403 and the trip didn't change | Pass |
+| TAH-30 | The table, filter and dialog match the approved layouts at phone and laptop widths | Live at full desktop width and at 375 px (the browser window would not resize to 1280, so the phone width ran in a 375 px frame) | Pass |
+| TAH-30 | The table stays readable on a phone | Live at 375 px: the page doesn't scroll sideways; the table scrolls inside its card | Pass |
+| TAH-30 | The dialog can be filled in and saved with the keyboard alone | Live: opened with Enter, each field reached with Tab, dropdowns worked with the arrow keys, saved with Enter | Pass |
+| TAH-31 | Placeholder rows while loading, then the rows or the empty message | Tests | Pass |
+| TAH-31 | If the trips cannot be loaded, a message with Retry replaces the table | Tests (a server error, and no network) | Pass |
+| TAH-31 | Save shows it is busy and cannot be pressed twice | Test: "Saving…", disabled, and a second click or Enter sends nothing | Pass |
+| TAH-31 | A 403 or an expired sign-in during a save shows a clear message | Tests: the server's own message for each, and "Could not reach the server…" when offline | Pass |
+
+Found by the live check: after a status change, the keyboard focus dropped back to the start of the page. The row's control was disabled while saving, and a disabled button can't keep the focus. It is now read-only while saving instead: still in the Tab order, but nothing can be chosen. Two tests were written first, and the fix was checked again in Chrome.
+
+How it works:
+- `useTrips` keeps each answer with the request it belongs to. After a filter change the table shows placeholder rows, never the old rows under the new filter.
+- Money is formatted from the exact text the API sends; it never goes through a floating-point number. Dates are shown as stored.
+- The Add trip form uses react-hook-form with a zod copy of the server's basic rules (`lib/tripForm.ts`). The server checks everything again.
+- A saved trip is put into the list where the server would sort it, so the list isn't fetched again. If the filter hides it, the toast says so.
+- A status change shows at once. If it is refused, only that row goes back, so another row's saved change is never undone.
+
+Automated tests: 151 in `client/` (72 new), 301 across all workspaces, each written and seen failing before the code. Each new behaviour was then broken once on purpose, 27 changes in all, such as showing the date through `new Date()` or reverting the whole list instead of one row. Every one of them failed at least one test. Two test-side changes:
+- The test app now answers API calls by method and path, and has the toast area, as the real app does.
+- Testing Library waits up to 3 seconds instead of 1. The first full-app render in a test file takes about 1.4 seconds when the files run in parallel.
+
+Security check: clear to merge into `dev`.
+- Hiding controls from a Viewer only shapes the screen; the API refuses Viewer writes (checked live again).
+- Every value is shown as React text; there is no raw HTML.
+- The `?status=` value is checked against the three statuses before it is sent, and trip ids are URL-encoded.
+- Nothing typed into the form is logged.
+- New packages: `react-hook-form`, `@hookform/resolvers` and `zod` (the server's version). `npm audit` reports 0 vulnerabilities, and gitleaks found no secrets in tracked files.
+
+The live check against Supabase covered one fictional trip (TRP-0017: created, set to Completed, then back to Scheduled) and the Viewer's two refused writes. The server log named the Admin on each of the three writes and showed no typed values. The database was then put back to the 15 seed trips with `npm run db:reset -- --yes`, with the user's go-ahead. The next trip added will be TRP-0018.
+
+Not covered yet: the browser test for TAH-33 (Playwright), and the page on the Vercel preview.
+
 ## Trips API: TAH-25, 26, 27, 28, 29 (back end), with TAH-32 and the API part of TAH-33 (2026-12-09)
 
 The first of two Trips pull requests. This one is the API; the Trips page follows.
