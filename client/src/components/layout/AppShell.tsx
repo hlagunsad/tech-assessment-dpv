@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { RouteIcon } from 'lucide-react'
+import { BrandMark } from '@/components/layout/BrandMark'
 
 type AppShellProps = {
   children: ReactNode
@@ -13,10 +13,7 @@ export function AppShell({ children, actions }: AppShellProps) {
     <div className="flex min-h-svh flex-col">
       <header className="border-b bg-card">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <span className="flex items-center gap-2 font-semibold">
-            <RouteIcon className="size-5 text-primary" aria-hidden="true" />
-            Transport Ops
-          </span>
+          <BrandMark />
           <div className="flex items-center gap-2">{actions}</div>
         </div>
       </header>
