@@ -2,6 +2,40 @@
 
 Updated at the end of each card. Newest first.
 
+## TAH-12 / M0.6 Design system: one UI kit, tokens, layout shell (2026-12-08)
+
+| Acceptance criterion | How it is checked | Result |
+|---|---|---|
+| Only one UI kit is installed | `npm ls` over the whole dependency tree | Pass: shadcn/ui on `@base-ui/react` 1.9.0. No Radix, MUI, Chakra, React Aria or Mantine anywhere in the tree. `shadcn` itself is a dev dependency (the CLI plus one CSS file read at build time) |
+| The empty layout renders at phone and laptop widths | Chrome, with the app loaded in 375 px and 1280 px frames | Pass: no page-level horizontal scroll at either width. At 375 px the samples stack in one column and the table scrolls inside its own box. The top bar is 57 px at both widths |
+| A sample table, dialog and toast render from the kit | Component tests (jsdom); Chrome by hand | Pass: the table shows its header and three rows with status badges. The dialog opens from the mouse and from the keyboard (Tab, Enter), traps focus, closes on Escape and gives focus back to its button. The toast appears. The select and a form field with an error work too. No console errors |
+
+Automated tests: 28 in `client/` (new this card, written and seen failing before the code):
+- the shell's top bar and content area
+- each kit sample
+- the token file
+
+The token tests:
+- turn the CSS's OKLCH colours into contrast ratios
+- check every text pair reaches 4.5:1 and the chart colours reach 3:1
+- fail if a raw colour appears anywhere outside `tokens.css`
+
+The contrast maths was checked against known values first (black on white 21:1, `#737373` on white 4.74:1). To prove the dialog and select tests can fail, the samples were broken on purpose (a renamed dialog title, disabled select options), and both tests failed.
+
+Decisions and differences from the shadcn defaults:
+- `init` was run first in a throwaway copy of the client, and every file it wrote was read before anything went into the repo.
+- Kept: shadcn's `cn` package, which replaces `clsx` + `tailwind-merge`. It is published by shadcn, has no dependencies and no install scripts.
+- Dropped:
+  - the Geist web font: the app uses the system font stack, so no font download
+  - the dark theme and sidebar tokens: the brief asks for no dark mode. The `dark` variant is tied to a class the app never sets, so the kit's `dark:` styles stay off even when the computer is in dark mode
+- No `baseUrl` in `tsconfig.json`, although the shadcn docs say to add it: TypeScript 7 removed it, and `paths` works without it.
+- Lint: `react/only-export-components` is off for the generated `src/components/ui/` files only.
+- Chart colours for M3 were checked with a palette validator. Revenue (blue) and cost (amber) stay distinct under colour-blindness simulation (worst case ΔE 26). The first amber was too light for 3:1 and was darkened (see the AI log).
+
+Security: no auth, input or data surface in this card, so no OWASP review. `npm audit`: 0 vulnerabilities. gitleaks: no leaks in the files that would be committed or in the git history. The three hits in a whole-folder scan are the git-ignored local `.env` and `.vercel/.env.preview.local`.
+
+Not checked yet: the Vercel preview build. It runs when the branch is pushed.
+
 ## TAH-16 / M1.2 Server-side role check on every request (2026-12-08)
 
 | Acceptance criterion | How it is checked | Result |
