@@ -36,6 +36,12 @@ npm run check   # lint + type check + tests
 The database tests run on PGlite, a Postgres that runs inside the test process, so they never
 touch Supabase. The sample data and its totals are in `docs/seed-totals.md`.
 
+## Known limitations
+
+- Signing out ends the session in the app, but a copied access token keeps working with the API
+  until it expires (about an hour). The API checks tokens against Supabase's public keys instead
+  of asking Supabase on every request.
+
 ## Layout
 
 ```
