@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from '@/lib/api'
 import { signIn } from '@/services/auth'
 import { emit, fakeSession, resetFakeSupabase } from './helpers/fakeSupabase'
-import { admin, renderApp } from './helpers/renderApp'
+import { admin, fakeApi, renderApp } from './helpers/renderApp'
 
 // The page never talks to Supabase or the API in these tests: the client is the fake from
 // helpers/fakeSupabase, and the sign-in service and API helper are stubs whose answers each test sets.
@@ -31,7 +31,9 @@ async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>, email: st
 
 /** Like the real client: a successful sign-in sends SIGNED_IN before signIn() returns. */
 function signInSucceedsAs(me: { email: string; role: 'admin' | 'viewer' }) {
-  vi.mocked(apiFetch).mockResolvedValue(me)
+  // The API answers by address, as the real one does: /api/me with `me`, and the page the person
+  // lands on (the Dashboard) with its own data.
+  fakeApi(me)
   signInMock.mockImplementation(async () => {
     emit('SIGNED_IN', fakeSession(me.email))
     return { ok: true }

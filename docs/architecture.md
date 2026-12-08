@@ -27,12 +27,13 @@ Only the API touches the trips data. The browser talks to Supabase for sign-in o
   src/pages/            LoginPage, DashboardPage, TripsPage
   src/components/ui/    the generated kit (shadcn on Base UI): Table, Dialog, Select, Field, toast…
   src/components/layout/  AppShell, TopBar, SignedInLayout
-  src/components/features/  AuthProvider, StatusBadge, TripsTable, StatusFilter, AddTripDialog (StatTile, RouteChart in M3)
-  src/hooks/            useAuth, useTrips (loads the list, adds a saved trip, changes a status)
-  src/services/         auth.ts, trips.ts (one function per API call)
+  src/components/features/  AuthProvider, StatusBadge, TripsTable, StatusFilter, AddTripDialog, Notice, StatTile, RouteChart
+  src/hooks/            useAuth, useTrips (loads the list, adds a saved trip, changes a status), useDashboard
+  src/services/         auth.ts, trips.ts, dashboard.ts (one function per API call)
   src/lib/api.ts        fetch wrapper: adds the token, parses the shared error shape and its field errors
   src/lib/tripForm.ts   Add trip rules: a zod copy of the server's basics, run by react-hook-form
   src/lib/format.ts     money shown as USD, formatted from the exact text the API sends
+  src/lib/chart.ts      route chart helpers: axis dollars, route names wrapped to fit
   src/lib/supabase.ts   Supabase client (publishable key, sign-in only)
 /server                 Express API
   src/app.ts            builds the app (exported for tests, no listen())
@@ -162,28 +163,32 @@ A Postgres `CHECK` or foreign-key violation that gets past zod is mapped to a 40
 - **Dates travel as plain `YYYY-MM-DD` strings.** `db.ts` sets the pg type parser for `date` (OID 1082) to return the raw string, so no time-zone shift happens.
 - pg returns `numeric` as strings by default, which the money rule relies on. A test covers both.
 
-### Dashboard query (one round trip)
+### Dashboard query (`services/dashboardService.ts`, built in M3)
 
 ```sql
 select
-  count(*)                                                          as total_trips,
-  count(*) filter (where status = 'Completed')                      as completed_trips,
-  coalesce(sum(revenue)        filter (where status = 'Completed'), 0) as total_revenue,
-  coalesce(sum(operating_cost) filter (where status = 'Completed'), 0) as total_expenses,
-  coalesce(sum(revenue - operating_cost) filter (where status = 'Completed'), 0) as total_profit
+  count(*)::int                                                   as "totalTrips",
+  (count(*) filter (where status = 'Completed'))::int             as "completedTrips",
+  coalesce(sum(revenue)        filter (where status = 'Completed'), 0)::numeric(14, 2) as "revenue",
+  coalesce(sum(operating_cost) filter (where status = 'Completed'), 0)::numeric(14, 2) as "expenses",
+  (coalesce(sum(revenue)        filter (where status = 'Completed'), 0)
+   - coalesce(sum(operating_cost) filter (where status = 'Completed'), 0))::numeric(14, 2) as "profit"
 from trips;
 
 -- chart: every route appears, even with no completed trips
-select r.name,
-       coalesce(sum(t.revenue)        filter (where t.status = 'Completed'), 0) as revenue,
-       coalesce(sum(t.operating_cost) filter (where t.status = 'Completed'), 0) as operating_cost
+select r.id as "routeId", r.name as "routeName",
+       coalesce(sum(t.revenue)        filter (where t.status = 'Completed'), 0)::numeric(14, 2) as "revenue",
+       coalesce(sum(t.operating_cost) filter (where t.status = 'Completed'), 0)::numeric(14, 2) as "operatingCost"
 from routes r
 left join trips t on t.route_id = r.id
-group by r.name
+group by r.id, r.name
 order by r.name;
 ```
 
-The two statements run on one connection; `dashboardService` returns both.
+`GET /api/dashboard` sends `{ totals, byRoute }` from these two statements. Three details matter:
+- `count(*)` is a `bigint`, which node-postgres returns as text; `::int` makes it a number. (PGlite returns a number either way, so the server tests parse bigints as text to match production.)
+- `coalesce(sum(…), 0)` is a bare `0` when nothing matches; `::numeric(14,2)` makes every amount two-decimal text (`"0.00"`).
+- The statements run one after the other on one connection. Sending them together took a second connection and measured no faster against Supabase (about 0.9 s either way when the connection is cold).
 
 ## 6. Environment variables
 

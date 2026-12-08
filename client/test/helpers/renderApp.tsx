@@ -26,10 +26,37 @@ export type ApiCall = { method: string; path: string; body: unknown }
  */
 export type FakeApi = Record<string, unknown>
 
-/** What the API answers when a test doesn't say otherwise: no trips and no routes. */
+/** The dashboard for the seed data (docs/seed-totals.md). */
+export const seedDashboard = {
+  totals: { totalTrips: 15, completedTrips: 8, revenue: '11380.75', expenses: '7402.75', profit: '3978.00' },
+  byRoute: [
+    { routeId: 'route-a', routeName: 'Route A - Harbor Line', revenue: '3390.75', operatingCost: '2102.25' },
+    { routeId: 'route-b', routeName: 'Route B - University Express', revenue: '3000.00', operatingCost: '1890.00' },
+    { routeId: 'route-c', routeName: 'Route C - Airport Shuttle', revenue: '4990.00', operatingCost: '3410.50' },
+  ],
+}
+
+/** What the API answers when a test doesn't say otherwise: no trips, no routes, the seed dashboard. */
 const defaultAnswers: FakeApi = {
   'GET /api/trips': { trips: [] },
   'GET /api/routes': { routes: [] },
+  'GET /api/dashboard': seedDashboard,
+}
+
+/**
+ * Makes the mocked apiFetch answer like the API: /api/me with `me`, anything else from `api` or the
+ * defaults above. An address with no answer fails the request, naming it.
+ */
+export function fakeApi(me: Me, api: FakeApi = {}) {
+  const answers = { ...defaultAnswers, ...api }
+  vi.mocked(apiFetch).mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/api/me') return me
+    const call = toCall(path, init)
+    const key = `${call.method} ${call.path}`
+    if (!(key in answers)) throw new Error(`The fake API has no answer for ${key}`)
+    const answer = answers[key]
+    return typeof answer === 'function' ? answer(call) : answer
+  })
 }
 
 /** Shows the current address and offers a Back button, like the browser's. */
@@ -58,17 +85,7 @@ type Options = {
 
 export function renderApp(address: string, { as, history = [], api = {} }: Options = {}) {
   startSignedInAs(as ? fakeSession(as.email) : null)
-  if (as) {
-    const answers = { ...defaultAnswers, ...api }
-    vi.mocked(apiFetch).mockImplementation(async (path: string, init?: RequestInit) => {
-      if (path === '/api/me') return as
-      const call = toCall(path, init)
-      const key = `${call.method} ${call.path}`
-      if (!(key in answers)) throw new Error(`The fake API has no answer for ${key}`)
-      const answer = answers[key]
-      return typeof answer === 'function' ? answer(call) : answer
-    })
-  }
+  if (as) fakeApi(as, api)
 
   const entries = [...history, address]
   const user = userEvent.setup()

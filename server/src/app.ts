@@ -4,6 +4,7 @@ import { requireAuth } from './auth/middleware.js'
 import type { VerifyToken } from './auth/verify-token.js'
 import type { Db } from './db.js'
 import { errorHandler, sendError } from './http-errors.js'
+import { dashboardRouter } from './routes/dashboard.js'
 import { healthRouter } from './routes/health.js'
 import { meRouter } from './routes/me.js'
 import { routesRouter } from './routes/routes.js'
@@ -34,6 +35,7 @@ export function buildApp({ verifyToken, db }: AppOptions): Express {
   app.use('/api', meRouter)
   app.use('/api', tripsRouter(db))
   app.use('/api', routesRouter(db))
+  app.use('/api', dashboardRouter(db))
 
   // Any /api address not matched above. Only reached when signed in.
   app.use('/api', (req, res) => {

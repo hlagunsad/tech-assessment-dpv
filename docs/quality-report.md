@@ -2,6 +2,57 @@
 
 Updated at the end of each card. Newest first.
 
+## Dashboard: TAH-36 to TAH-44 (M3) (2026-12-09)
+
+One pull request for the whole milestone: `GET /api/dashboard`, the five totals, the revenue and cost by route chart, and the process cards (design, review, states, logging, tests, regression, preview).
+
+| Card | Criterion | How it is checked | Result |
+|---|---|---|---|
+| TAH-36 | Layout approved: five tiles and one chart | Screenshots at desktop and phone width | Approved by the user as built |
+| TAH-36 | The screen has its own address | Tests; live | Pass |
+| TAH-37 | The five numbers match the hand-worked seed totals | API test (`15`, `8`, `"11380.75"`, `"7402.75"`, `"3978.00"`); page test; live as both roles | Pass |
+| TAH-37 | Scheduled and cancelled trips count in Total trips but add no money | API test: every completed trip set to Cancelled leaves 15 trips and `"0.00"` everywhere | Pass |
+| TAH-37 | Profit equals revenue minus expenses to the cent | Exact `numeric` in SQL; API tests compare exact text | Pass |
+| TAH-37 | After the Admin completes a trip, the totals include it on the next visit | API test (TRP-0012 adds exactly 1500.00 / 940.00 / 560.00); page test (fresh numbers on every visit); live: 9 completed, $12,880.75, $8,342.75, $4,538.00, then back to the seed totals after setting it to Scheduled again | Pass |
+| TAH-37 | With no completed trips the money tiles show $0.00 | API and page tests | Pass |
+| TAH-38 | One pair of columns per route, matching the seed | API test (per-route amounts); live: the columns are in proportion and the table matches | Pass |
+| TAH-38 | A route with no completed trips still appears | API test (a new route with no trips at all is listed, in name order, at `"0.00"`); page test | Pass |
+| TAH-38 | Hover or tap shows the exact USD value | Live: the tooltip shows the exact text from the API (Route C: $4,990.00 / $3,410.50) | Pass |
+| TAH-38 | The two series are told apart by label as well as colour | Page test (legend "Revenue", "Operating cost"); the tooltip names each value | Pass |
+| TAH-39 | Tiles and chart match the layout at phone and laptop width | Live at desktop width and 375 px | Pass, after the fix below |
+| TAH-39 | The chart's values are available as text | "Show the numbers" table (page test; opened with the keyboard live); the chart itself takes focus and the arrow keys move the tooltip | Pass |
+| TAH-40 | Placeholders, then values | Page test | Pass |
+| TAH-40 | A failed load shows Retry instead of zeros | Page tests: no `$0.00` anywhere, and Retry shows the placeholders again | Pass |
+| TAH-40 | With no trips at all, the dashboard says so and links to Trips | Page test | Pass |
+| TAH-41 | One log line per request with its duration | API test; live log (`dashboard.loaded`, who, `ms`) | Pass |
+| TAH-41 | A failed query is logged in full and the person sees a plain message | API test (table dropped → 500, plain message, full error in the server log) | Pass |
+| TAH-42 | Each total checked against the seed; completing a trip moves them; cancelled and scheduled add nothing; both roles can load it | `server/test/dashboard.test.ts` (10 tests) | Pass |
+| TAH-43 | Dashboard checks pass for both roles; earlier Trips and Sign In checks still pass | Live: Dashboard as Viewer and Admin, Trips filter, status change, Sign out, signed-out redirect | Pass |
+| TAH-44 | The preview shows the dashboard | Preview build check after the push (signed-out responses only, as agreed) | See the PR |
+
+Found by the live check, then fixed:
+- Route names ran into each other at phone width. At 375 px each route gets about 76 px, and "University Express" needs about 105. Names now wrap by whole words to the room each route gets ("Route B" / "University" / "Express"). Tests were written first, and the fix was checked again at 375 px: about 25 px of space between neighbours.
+- The test database hid a missing cast. PGlite returns `count(*)` as a number; node-postgres, which production uses, returns it as text. Removing `::int` failed no test. The server tests now read bigints as text, as production does, and removing the cast fails 4 tests. The live API sends the counts as numbers.
+
+Checked by measuring: the two queries ran at the same time at first. Against Supabase that was no faster than one after the other (about 0.9 s either way on a cold connection, mostly opening it) and took a second connection, so they now run one after the other.
+
+How it works:
+- The server does every sum on exact `numeric`; the casts make counts numbers and every amount two-decimal text.
+- The page fetches fresh numbers on every visit, so a status change made on Trips shows at once.
+- The chart (Recharts) uses `Number()` only to draw column heights. Every value a person reads (tooltip, table, tiles) comes from the API's exact text.
+- Colours are the `chart-1` and `chart-2` tokens checked in TAH-12. Text is never in a series colour.
+
+Automated tests: 329 across all workspaces, 28 of them new: 10 in `server/`, 18 in `client/`. Each was written and seen failing first, and each new behaviour was then broken once on purpose (17 changes). Every change failed at least one test once the test database matched production.
+
+Security check: clear to merge into `dev`.
+- A read-only endpoint behind the default sign-in check; both roles may see it by design.
+- The queries take no input; nothing is built from the request.
+- A failed query gives a plain 500; log lines name who and how long, nothing else.
+- Route names are shown as React text.
+- New package: `recharts`. `npm audit` reports 0 vulnerabilities, and gitleaks found nothing in tracked files.
+
+The live check made two writes, both on TRP-0012: set to Completed, then back to Scheduled. The row is exactly as seeded, so no reset was needed.
+
 ## Trips page: TAH-25, 26, 28, 29 (screens), with TAH-24, 30 and 31 (2026-12-09)
 
 The second of the two Trips pull requests: the page, built on the API from the first.
