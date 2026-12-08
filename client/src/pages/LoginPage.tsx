@@ -1,25 +1,33 @@
 import { useState, type SubmitEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { BrandMark } from '@/components/layout/BrandMark'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { signIn } from '@/services/auth'
+import { useAuth } from '@/hooks/useAuth'
+import { signIn, type SignInFailure } from '@/services/auth'
 
 type FieldErrors = { email?: string; password?: string }
 
-const messages = {
+const messages: Record<SignInFailure, string> = {
   invalid: 'Email or password is incorrect',
+  network: 'Could not reach the server, try again',
   unexpected: 'Sign-in failed, please try again.',
-} as const
+}
 
 /** Sign In: the same for Admin and Viewer. On success the person lands on the Dashboard. */
 export function LoginPage() {
   const navigate = useNavigate()
+  const { status, expired } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState('')
+  // While true the button is disabled, which is what stops a second sign-in: a form whose submit button
+  // is disabled doesn't submit on Enter either (HTML's implicit submission rule).
+  const [busy, setBusy] = useState(false)
+
+  if (status === 'signed-in') return <Navigate to="/dashboard" replace />
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     // Always cancel the browser's own submit: it would send the form by GET and put the password
@@ -35,12 +43,17 @@ export function LoginPage() {
     setFormError('')
     if (errors.email || errors.password) return
 
-    const result = await signIn(email, password)
-    if (result.ok) {
-      navigate('/dashboard', { replace: true })
-      return
+    setBusy(true)
+    try {
+      const result = await signIn(email, password)
+      if (result.ok) {
+        navigate('/dashboard', { replace: true })
+        return
+      }
+      setFormError(messages[result.reason])
+    } finally {
+      setBusy(false)
     }
-    setFormError(messages[result.reason])
   }
 
   return (
@@ -53,6 +66,12 @@ export function LoginPage() {
             <h1 className="text-xl font-semibold">Sign in</h1>
             <p className="text-sm text-muted-foreground">Accounts are set up by an administrator.</p>
           </div>
+
+          {expired && (
+            <p role="status" className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
+              Your sign-in has expired. Please sign in again.
+            </p>
+          )}
 
           <form method="post" noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
             <FieldGroup>
@@ -91,8 +110,8 @@ export function LoginPage() {
               {formError}
             </div>
 
-            <Button type="submit" size="lg" className="w-full">
-              Sign in
+            <Button type="submit" size="lg" className="w-full" disabled={busy} aria-busy={busy || undefined}>
+              {busy ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
         </div>

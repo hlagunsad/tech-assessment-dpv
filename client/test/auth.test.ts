@@ -45,20 +45,28 @@ describe('signIn', () => {
     expect(await signIn('someone@example.test', 'x')).toEqual({ ok: false, reason: 'invalid' })
   })
 
-  it('reports "unexpected" for a network failure, a rate limit or a server error', async () => {
+  it('reports "network" when the sign-in service cannot be reached', async () => {
+    answers(new AuthRetryableFetchError('Failed to fetch', 0))
+
+    expect(await signIn('admin@example.test', 'x')).toEqual({ ok: false, reason: 'network' })
+  })
+
+  it('reports "network" when the request itself throws a fetch error', async () => {
+    signInWithPassword.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    expect(await signIn('admin@example.test', 'x')).toEqual({ ok: false, reason: 'network' })
+  })
+
+  it('reports "unexpected" for a rate limit, a server error or anything else thrown', async () => {
     for (const error of [
-      new AuthRetryableFetchError('Failed to fetch', 0),
       new AuthApiError('Too many requests', 429, 'over_request_rate_limit'),
       new AuthApiError('Internal error', 500, 'unexpected_failure'),
     ]) {
       answers(error)
       expect(await signIn('admin@example.test', 'x')).toEqual({ ok: false, reason: 'unexpected' })
     }
-  })
 
-  it('reports "unexpected" when the call itself throws', async () => {
-    signInWithPassword.mockRejectedValue(new TypeError('Failed to fetch'))
-
+    signInWithPassword.mockRejectedValue(new Error('something odd'))
     expect(await signIn('admin@example.test', 'x')).toEqual({ ok: false, reason: 'unexpected' })
   })
 })

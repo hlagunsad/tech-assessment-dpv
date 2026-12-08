@@ -1,38 +1,76 @@
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it } from 'vitest'
-import { AppRoutes } from '@/AppRoutes'
+import { screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiFetch } from '@/lib/api'
+import { resetFakeSupabase } from './helpers/fakeSupabase'
+import { admin, renderApp } from './helpers/renderApp'
 
-function AddressProbe() {
-  return <output data-testid="address">{useLocation().pathname}</output>
+vi.mock('@/lib/supabase', async () => (await import('./helpers/fakeSupabase')).supabaseModule)
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  apiFetch: vi.fn(),
+}))
+
+beforeEach(() => {
+  resetFakeSupabase()
+  vi.mocked(apiFetch).mockReset()
+})
+
+async function expectAddress(address: string) {
+  await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(new RegExp(`^${address}$`)))
 }
 
-function renderAt(address: string) {
-  render(
-    <MemoryRouter initialEntries={[address]}>
-      <AppRoutes />
-      <AddressProbe />
-    </MemoryRouter>,
-  )
-}
+describe('routes when signed out', () => {
+  it.each(['/dashboard', '/trips'])('%s leads to Sign In', async (address) => {
+    renderApp(address)
 
-describe('AppRoutes', () => {
-  it('shows the component preview at /', () => {
-    renderAt('/')
-
-    expect(screen.getByRole('heading', { name: 'Component preview' })).toBeInTheDocument()
-  })
-
-  it('shows the Sign In page at /login', () => {
-    renderAt('/login')
-
+    await expectAddress('/login')
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('sends an unknown address to / (TAH-17 points it at /dashboard later)', () => {
-    renderAt('/no-such-page')
+  it('an unknown address leads to the Dashboard, which then leads to Sign In', async () => {
+    renderApp('/no-such-page')
 
-    expect(screen.getByTestId('address')).toHaveTextContent(/^\/$/)
-    expect(screen.getByRole('heading', { name: 'Component preview' })).toBeInTheDocument()
+    await expectAddress('/login')
+  })
+})
+
+describe('routes when signed in', () => {
+  it('Sign In sends a signed-in person on to the Dashboard', async () => {
+    renderApp('/login', { as: admin })
+
+    await expectAddress('/dashboard')
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it.each(['/', '/no-such-page'])('%s leads to the Dashboard', async (address) => {
+    renderApp(address, { as: admin })
+
+    await expectAddress('/dashboard')
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('/trips shows the Trips page', async () => {
+    renderApp('/trips', { as: admin })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Trips' })).toBeInTheDocument()
+  })
+
+  it('shows no page content while the session is still being checked', async () => {
+    renderApp('/dashboard', { as: admin })
+    // Replaces the answer renderApp set: /api/me now never answers. The session arrives a moment later,
+    // so the app's request picks up this one.
+    vi.mocked(apiFetch).mockReturnValue(new Promise(() => {}))
+
+    await Promise.resolve()
+    expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+  })
+})
+
+describe('the component preview', () => {
+  it('is at /kit while developing, without signing in', async () => {
+    renderApp('/kit')
+
+    expect(await screen.findByRole('heading', { name: 'Component preview' })).toBeInTheDocument()
   })
 })

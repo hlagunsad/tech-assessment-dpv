@@ -3,9 +3,9 @@ import { KitPreview } from '@/components/features/KitPreview'
 import { AppShell } from '@/components/layout/AppShell'
 import { fetchApiHealth, type ApiHealth } from '@/services/health'
 
-// Placeholder screen: proves the client reaches the API and shows the shared components (TAH-12).
-// Replaced by the real screens (Sign In, Dashboard, Trips) in later cards.
-export function HomePage() {
+// Developer page at /kit, only while running locally (see AppRoutes): proves the client reaches the API
+// and shows one sample of each shared component (TAH-12). Production builds leave it out.
+export function KitPage() {
   const [api, setApi] = useState<ApiHealth | 'checking'>('checking')
 
   useEffect(() => {

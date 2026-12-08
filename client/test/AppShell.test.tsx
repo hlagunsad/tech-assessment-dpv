@@ -17,7 +17,18 @@ describe('AppShell', () => {
     expect(within(main).getByText('Page content')).toBeInTheDocument()
   })
 
-  it('puts whatever it is given as actions on the right of the top bar (navigation and sign-out arrive in TAH-17)', () => {
+  it('puts the navigation it is given in the top bar', () => {
+    render(
+      <AppShell nav={<nav aria-label="Main">links</nav>}>
+        <p>Page content</p>
+      </AppShell>,
+    )
+
+    const topBar = screen.getByRole('banner')
+    expect(within(topBar).getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+  })
+
+  it('puts whatever it is given as actions on the right of the top bar', () => {
     render(
       <AppShell actions={<button type="button">Sign out</button>}>
         <p>Page content</p>
