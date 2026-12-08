@@ -18,13 +18,14 @@ export interface AppOptions {
 export function buildApp({ verifyToken }: AppOptions): Express {
   const app = express()
   app.disable('x-powered-by')
-  app.use(express.json())
 
   // Public.
   app.use('/api', healthRouter)
 
   // Everything below needs a sign-in (default deny): a new route cannot be left open by mistake.
+  // The sign-in is checked before the body is read, so signed-out callers get 401 and no parsing.
   app.use('/api', requireAuth(verifyToken))
+  app.use(express.json())
   app.use('/api', meRouter)
 
   // Any /api address not matched above. Only reached when signed in.

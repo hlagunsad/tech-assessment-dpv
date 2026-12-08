@@ -111,7 +111,7 @@ How Express does it:
 
 *Confirmed live in TAH-13 and TAH-16:* this project signs with ES256, tokens carry `app_metadata.role`, and a Viewer who writes `role: admin` into `user_metadata` is still a Viewer to the API.
 
-**Still to prove with a real token (in M1.2):** that `app_metadata.role` appears in the access token. The docs list it as an optional claim, not a guaranteed one. If it is missing, add a Custom Access Token Hook, or look the role up with the admin API on each request.
+**Proven with real tokens (TAH-13, TAH-16):** this project's access tokens carry `app_metadata.role`, so no Custom Access Token Hook or per-request lookup is needed.
 
 The seed script sets roles with `auth.admin.updateUserById(id, { app_metadata: { role } })` and the secret key. That key is needed only by the seed script. The running API needs `SUPABASE_URL` (for JWKS) and `DATABASE_URL`, so the API never holds the secret key.
 

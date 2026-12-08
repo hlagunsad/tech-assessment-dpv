@@ -12,7 +12,10 @@ Updated at the end of each card. Newest first.
 | Expired or tampered token → 401 | Tests with real ES256 signatures: expired, payload edited to admin, foreign key, `alg: none`, HS256 with a guessed secret, wrong issuer, wrong audience. Live: a real Viewer token edited to admin, and one with a broken signature | Pass |
 | The role cannot be changed from the browser | Test: role only in `user_metadata` → 403, both present → `app_metadata` wins. Live: the Viewer called `updateUser({ data: { role: 'admin' } })`; the refreshed token still said viewer and `/api/me` answered viewer | Pass (test value removed afterwards) |
 
-Automated tests: 31 in `server/` (28 new or rewritten), written and seen failing before the code.
+Automated tests: 39 in `server/` (36 new or rewritten), written and seen failing before the code.
+Eight came from the code review: real 4xx statuses kept (not 500), sign-in checked before the body is
+read, an unusable published key treated as a server problem, `bearer` in any case, and a clear stop
+for a malformed `SUPABASE_URL`.
 The security check also caught a regression in this card: the new error handler answered a broken
 JSON body with 500. It now answers 400 (413 when too large), with tests.
 

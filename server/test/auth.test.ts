@@ -204,3 +204,36 @@ describe('requests the API cannot read', () => {
     expectError(res, 413, 'VALIDATION_ERROR')
   })
 })
+
+describe('code review findings on PR #5', () => {
+  it('keeps the real 4xx status for other unreadable requests (unsupported encoding → 415)', async () => {
+    const res = await request(app)
+      .post('/api/me')
+      .set(bearer(await admin()))
+      .set('Content-Type', 'application/json')
+      .set('Content-Encoding', 'made-up-encoding')
+      .send('{"a":1}')
+    expectError(res, 415, 'VALIDATION_ERROR')
+  })
+
+  it('checks the sign-in before reading the body: signed out with broken JSON is 401', async () => {
+    const res = await request(app).post('/api/does-not-exist').set('Content-Type', 'application/json').send('{"a":')
+    expectError(res, 401, 'UNAUTHENTICATED')
+  })
+
+  it('treats a key it cannot use on the server side as a server problem, not a bad sign-in', async () => {
+    const badKeys = createTokenVerifier({
+      issuer: ISSUER,
+      jwks: async () => {
+        throw new errors.JOSENotSupported('Unsupported key curve for this operation')
+      },
+    })
+    const res = await request(buildApp({ verifyToken: badKeys })).get('/api/me').set(bearer(await viewer()))
+    expectError(res, 500, 'INTERNAL')
+  })
+
+  it('accepts the Bearer scheme in any letter case', async () => {
+    const res = await request(app).get('/api/me').set('Authorization', `bearer ${await viewer()}`)
+    expect(res.status).toBe(200)
+  })
+})

@@ -15,7 +15,8 @@ declare module 'express-serve-static-core' {
  */
 export function requireAuth(verifyToken: VerifyToken): RequestHandler {
   return async (req, res, next) => {
-    const match = /^Bearer (\S+)$/.exec(req.get('authorization') ?? '')
+    // The scheme name is case-insensitive (RFC 7235), so "bearer" works too.
+    const match = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') ?? '')
     if (!match) {
       sendError(res, 401, 'UNAUTHENTICATED', 'You are not signed in.')
       return

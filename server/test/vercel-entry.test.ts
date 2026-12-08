@@ -29,4 +29,17 @@ describe('start-up configuration', () => {
   it('stops with a clear message when SUPABASE_URL is missing', () => {
     expect(() => readConfig({})).toThrow(/SUPABASE_URL is not set/)
   })
+
+  it.each(['test-project.supabase.co', 'http://test-project.supabase.co', 'not a url'])(
+    'stops with a clear message when SUPABASE_URL is %s',
+    (value) => {
+      expect(() => readConfig({ SUPABASE_URL: value })).toThrow(/SUPABASE_URL is not valid/)
+    },
+  )
+
+  it('accepts an https project address', () => {
+    expect(readConfig({ SUPABASE_URL: 'https://test-project.supabase.co/' })).toEqual({
+      supabaseUrl: 'https://test-project.supabase.co',
+    })
+  })
 })

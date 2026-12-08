@@ -22,9 +22,17 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     next(error)
     return
   }
-  const bodyError = BODY_ERRORS[(error as { type?: string } | undefined)?.type ?? '']
+  const known = error as { type?: string; status?: unknown; statusCode?: unknown; expose?: unknown } | undefined
+  const bodyError = BODY_ERRORS[known?.type ?? '']
   if (bodyError) {
     sendError(res, bodyError.status, 'VALIDATION_ERROR', bodyError.message)
+    return
+  }
+  // Other request problems that Express or body-parser already marked as the caller's (4xx),
+  // such as an unsupported charset (415) or a request cut off part-way (400). Keep their status.
+  const status = Number(known?.status ?? known?.statusCode)
+  if (known?.expose === true && status >= 400 && status < 500) {
+    sendError(res, status, 'VALIDATION_ERROR', 'The request could not be read.')
     return
   }
   console.error(`[api] ${req.method} ${req.originalUrl} failed:`, error)

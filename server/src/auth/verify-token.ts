@@ -22,15 +22,15 @@ export class TokenError extends Error {
   }
 }
 
-// Failures that mean "this token is not acceptable". Key-server outages (JWKSTimeout,
-// JWKSInvalid, network errors) are deliberately not here: they are our problem, not the caller's.
+// Failures that mean "this token is not acceptable". Key-server problems (JWKSTimeout, JWKSInvalid,
+// a published key jose cannot use: JOSENotSupported, network errors) are deliberately not here:
+// they are our problem, so they become a logged 500, not a misleading "please sign in again".
 const INVALID_TOKEN_ERRORS = [
   errors.JWSSignatureVerificationFailed,
   errors.JWSInvalid,
   errors.JWTInvalid,
   errors.JWTClaimValidationFailed,
   errors.JOSEAlgNotAllowed,
-  errors.JOSENotSupported,
   errors.JWKSNoMatchingKey,
   errors.JWKSMultipleMatchingKeys,
 ]
