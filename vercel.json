@@ -6,7 +6,7 @@
       "framework": "vite",
       "rewrites": [
         {
-          "source": "/(.*)",
+          "source": "/((?!assets/).*)",
           "destination": "/index.html"
         }
       ]
@@ -14,12 +14,12 @@
     "backend": {
       "root": "server/",
       "entrypoint": "src/vercel.ts",
-      "buildCommand": "echo \"API is compiled by Vercel from src/vercel.ts\""
+      "buildCommand": "npm run typecheck"
     }
   },
   "rewrites": [
     {
-      "source": "/api/(.*)",
+      "source": "/api(/.*)?",
       "destination": {
         "service": "backend"
       }
