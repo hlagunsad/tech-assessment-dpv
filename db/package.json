@@ -1,0 +1,26 @@
+{
+  "name": "db",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "setup": "tsx --env-file-if-exists=../.env setup.ts",
+    "reset": "tsx --env-file-if-exists=../.env setup.ts --reset",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "oxlint",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "oxlint": "^1.97.0",
+    "tsx": "^4.23.15",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "pg": "^8.23.1"
+  }
+}

@@ -97,15 +97,21 @@ Confirmed against the Supabase docs on 2026-12-08:
 How Express does it:
 
 1. When the Supabase project is created, make sure it uses an **asymmetric (ES256) signing key**. If it shows only the legacy secret, click "Migrate JWT secret" on the JWT signing keys page and rotate to the new key.
-2. `middleware/auth.ts` reads `Authorization: Bearer <token>` and calls `verifyToken(token)`. That function uses `jose`: `createRemoteJWKSet(JWKS_URL)` and `jwtVerify(token, jwks, { issuer: '<SUPABASE_URL>/auth/v1', audience: 'authenticated' })`.
+2. `src/auth/middleware.ts` reads `Authorization: Bearer <token>` and calls `verifyToken(token)` from `src/auth/verify-token.ts`. That function uses `jose`: `createRemoteJWKSet(JWKS_URL)` and `jwtVerify(token, jwks, { issuer: '<SUPABASE_URL>/auth/v1', audience: 'authenticated', algorithms: ['ES256'] })`. Only ES256 is accepted, so a token cannot pick `none` or HS256.
 3. Missing, malformed, expired or badly signed token → **401**.
 4. Role = `payload.app_metadata.role`. Anything other than `admin` or `viewer`, including a missing value, → **403** (deny by default).
 5. `req.user = { id: payload.sub, email: payload.email, role }`.
 6. `requireRole('admin')` guards the two write routes.
 
-`verifyToken` is passed into `buildApp()`, so tests swap in a fake verifier and the role tests run without live Supabase sign-ins.
+`verifyToken` is passed into `buildApp({ verifyToken })`. The tests generate their own ES256 key pair and sign tokens with it, so the real `jwtVerify` path runs against expired, forged, foreign-key, `alg: none` and HS256 tokens without calling Supabase.
 
-**Still to prove with a real token (in M1.2):** that `app_metadata.role` appears in the access token. The docs list it as an optional claim, not a guaranteed one. If it is missing, add a Custom Access Token Hook, or look the role up with the admin API on each request.
+**Default deny.** Every `/api` route except `/api/health` sits behind `requireAuth`. A route added later is protected unless someone deliberately puts it above that line. Writes add `requireRole('admin')`.
+
+**Known limit.** Checking signatures locally cannot see a sign-out or a deleted user until the token expires (about an hour). Supabase recommends this trade-off over calling the Auth server on every request.
+
+*Confirmed live in TAH-13 and TAH-16:* this project signs with ES256, tokens carry `app_metadata.role`, and a Viewer who writes `role: admin` into `user_metadata` is still a Viewer to the API.
+
+**Proven with real tokens (TAH-13, TAH-16):** this project's access tokens carry `app_metadata.role`, so no Custom Access Token Hook or per-request lookup is needed.
 
 The seed script sets roles with `auth.admin.updateUserById(id, { app_metadata: { role } })` and the secret key. That key is needed only by the seed script. The running API needs `SUPABASE_URL` (for JWKS) and `DATABASE_URL`, so the API never holds the secret key.
 
@@ -122,10 +128,11 @@ Every failure returns one shape: `{ "error": { "code": "...", "message": "...", 
 | `PATCH /api/trips/:id/status` | admin | 200 `{ trip }` | 400 (bad status or id isn't a uuid), 401, 403, 404 `NOT_FOUND` |
 | `GET /api/dashboard` | admin, viewer | 200 totals + `byRoute` | 401, 403 |
 | `GET /api/routes` | admin, viewer | 200 `{ routes: [...] }` sorted by name | 401, 403 |
-| any other `/api/*` | — | — | 404 `NOT_FOUND` |
+| any other `/api/*` | — | — | 401 when signed out (does not reveal which addresses exist), 404 `NOT_FOUND` when signed in |
+| a body that is not valid JSON / too large | — | — | 400 / 413 `VALIDATION_ERROR` |
 | any unexpected error | — | — | 500 `INTERNAL`, plain message, full detail only in the server log |
 
-Codes: `VALIDATION_ERROR` 400, `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `INTERNAL` 500.
+Codes: `VALIDATION_ERROR` 400 (413 for an oversized body), `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `INTERNAL` 500.
 
 ### Create-trip rules (zod, `schemas/trip.ts`)
 

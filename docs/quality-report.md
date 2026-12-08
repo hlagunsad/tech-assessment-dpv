@@ -2,12 +2,44 @@
 
 Updated at the end of each card. Newest first.
 
+## TAH-16 / M1.2 Server-side role check on every request (2026-12-08)
+
+| Acceptance criterion | How it is checked | Result |
+|---|---|---|
+| No sign-in → 401 with a "not signed in" message | Auth tests; live request without a token | Pass |
+| A Viewer's write request → 403, nothing changes | Guard test: `requireAuth` + `requireRole('admin')` on a write route; the handler never runs for a Viewer | Pass. The real create and status endpoints (M2.4, M2.5) repeat this with the database row checked |
+| The same request from the Admin succeeds | Same guard test | Pass |
+| Expired or tampered token → 401 | Tests with real ES256 signatures: expired, payload edited to admin, foreign key, `alg: none`, HS256 with a guessed secret, wrong issuer, wrong audience. Live: a real Viewer token edited to admin, and one with a broken signature | Pass |
+| The role cannot be changed from the browser | Test: role only in `user_metadata` → 403, both present → `app_metadata` wins. Live: the Viewer called `updateUser({ data: { role: 'admin' } })`; the refreshed token still said viewer and `/api/me` answered viewer | Pass (test value removed afterwards) |
+
+Automated tests: 39 in `server/` (36 new or rewritten), written and seen failing before the code.
+Eight came from the code review: real 4xx statuses kept (not 500), sign-in checked before the body is
+read, an unusable published key treated as a server problem, `bearer` in any case, and a clear stop
+for a malformed `SUPABASE_URL`.
+The security check also caught a regression in this card: the new error handler answered a broken
+JSON body with 500. It now answers 400 (413 when too large), with tests.
+
+## TAH-13 / M0.7 Database schema and seed data (2026-12-08)
+
+| Acceptance criterion | How it is checked | Result |
+|---|---|---|
+| One command creates the tables and loads 3 routes and at least 12 trips across all three statuses | `npm run db:setup` against Supabase; PGlite seed tests | Pass: 3 routes, 15 trips (8 Completed, 4 Scheduled, 3 Cancelled) |
+| The Admin and Viewer accounts exist, with passwords from environment variables | `db:setup` output; signing in as each with the `.env` passwords | Pass: both sign in; tokens (ES256) carry `app_metadata.role` = admin / viewer |
+| The database refuses a negative amount and an unknown status | PGlite schema tests (8 refused cases) | Pass |
+| A direct request with the public key cannot read or write trips | Live `GET`/`POST /rest/v1/trips` with the publishable key; PGlite test as the `anon` role | Pass: Supabase answers 503 (Data API off); with grants, RLS still hides all rows and refuses inserts |
+| Running the command twice does not duplicate data | `db:setup` run three times; PGlite idempotency tests | Pass: identical counts, codes and totals; later runs skip the seed because the tables already hold data |
+
+Automated tests: 32 in `db/` (PGlite), written and seen failing before the code. Four of them came
+from the code review on PR #4: the trip-code counter never moves backwards, deleted seed trips stay
+deleted, a route-name clash no longer fails the setup, and a failed rollback no longer hides the real error.
+The seed totals in the tests were worked out by hand and matched the code on the first run.
+
 ## TAH-8 / M0.2 Repo scaffold (2026-12-08)
 
 | Acceptance criterion | How it is checked | Result |
 |---|---|---|
-| A fresh clone starts the client and the API with one command | `npm ci` from the lockfile, then `npm run dev`; `/api/health` through the app's proxy | Pass locally. Re-check from a real clone after the first push |
-| The preview link loads the app and the app reaches the API | Vercel preview | Not started: needs the first push |
+| A fresh clone starts the client and the API with one command | `npm ci` from the lockfile, then `npm run dev`; `/api/health` through the app's proxy | Pass: checked after a clean reinstall from the lockfile |
+| The preview link loads the app and the app reaches the API | Vercel preview, then production | Pass: previews checked in a browser and with `vercel curl`; production checked without login |
 | No secret in the repo | `gitleaks dir . --redact`; `git check-ignore` on `.env` | Pass: no leaks, `.env` ignored |
 | Lint and type check run with one command and pass | `npm run check` (oxlint, tsc, Vitest) | Pass |
 
