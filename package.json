@@ -5,7 +5,8 @@
   "description": "Transportation Operations Dashboard: React client + Node.js/Express API on Supabase Postgres",
   "workspaces": [
     "client",
-    "server"
+    "server",
+    "db"
   ],
   "engines": {
     "node": ">=22"
@@ -15,8 +16,10 @@
     "build": "npm run build -w client && npm run build -w server",
     "lint": "npm run lint --workspaces",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test -w server",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "test": "npm run test --workspaces --if-present",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "db:setup": "npm run setup -w db",
+    "db:reset": "npm run reset -w db --"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
