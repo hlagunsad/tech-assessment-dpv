@@ -2,9 +2,10 @@ import request from 'supertest'
 import { describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.js'
 import { TokenError } from '../src/auth/verify-token.js'
+import { unusedDb } from './helpers/unusedDb.js'
 
 // No sign-in is needed for the health check, so a verifier that refuses everything is enough.
-const app = buildApp({
+const app = buildApp({ db: unusedDb,
   verifyToken: async () => {
     throw new TokenError('invalid')
   },

@@ -2,6 +2,69 @@
 
 Updated at the end of each card. Newest first.
 
+## Trips API: TAH-25, 26, 27, 28, 29 (back end), with TAH-32 and the API part of TAH-33 (2026-12-09)
+
+The first of two Trips pull requests. This one is the API; the Trips page follows.
+
+| Card | Criterion (API part) | How it is checked | Result |
+|---|---|---|---|
+| TAH-25 | Every trip, newest date first, with all eight fields | List test against the seed; live against Supabase | Pass: 15 trips live, TRP-0015 (2026-12-19) first, TRP-0001 last |
+| TAH-25 | Money as two-decimal USD; the date the same as in the database | Test: exact strings for TRP-0010; live: `"1140.75"`, `"702.25"`, `"2026-12-02"` | Pass |
+| TAH-25 | Both roles get the same rows | Test: Admin and Viewer responses identical | Pass |
+| TAH-26 | Filtering by status returns only that status | Tests for each status against the seed (8 / 4 / 3); live: Completed → 8 | Pass |
+| TAH-26 | A status outside the three, sent by hand, gets a clear 400 | Tests (unknown, wrong case, empty, repeated); live with `Bogus` | Pass: 400 naming `status` |
+| TAH-27 | Every refusal has one shape; input errors name the fields | Tests across all endpoints; live: a trip with seven bad fields → all seven named | Pass |
+| TAH-27 | A malformed body gets 400, not a server error | Existing tests (TAH-16), plus an array, no body, or a bare JSON string sent as a trip | Pass |
+| TAH-27 | An unknown API address gets 404 in the same shape | Existing test (TAH-16) | Pass |
+| TAH-27 | A bad value that reaches the database still gets a clean 400 | Tests: Postgres check, type, range and date errors → 400 with nothing internal in the response, full detail in the server log; other database failures stay 500 | Pass |
+| TAH-28 | A valid trip is saved with the next TRP code | Tests; live: TRP-0016 created, then removed by `db:reset` | Pass |
+| TAH-28 | Bad values sent straight to the API get 400 with per-field errors | One test per rule (25 cases), plus "every wrong field at once", unknown route, and extra fields such as `id` and `tripCode` | Pass |
+| TAH-28 | A Viewer's request sent by hand gets 403 | Tests (no row created); live as Viewer | Pass |
+| TAH-28 | Passengers, revenue and operating cost can each be 0 | Test | Pass |
+| TAH-29 | Any status can move to any other | Tests; live: TRP-0016 Scheduled → Completed | Pass |
+| TAH-29 | A bad status gets 400; an unknown trip gets 404 | Tests; live: unknown id → 404 | Pass |
+| TAH-29 | A Viewer's request sent by hand gets 403 | Tests (row unchanged); live as Viewer | Pass |
+| TAH-32 | One log line per created trip and per status change (who, which trip) | Tests; live server log | Pass |
+| TAH-32 | One log line per refused input naming the fields | Tests; live: field names only, and none of the typed values appeared in the log | Pass |
+| TAH-32 | A database error is logged in full and shown as a plain message | Tests | Pass |
+| TAH-33 | Every rule has a test that sends the bad value and expects 400 with the field named | `trips-create.test.ts`, `trips-status.test.ts`, `trips-list.test.ts` | Pass |
+| TAH-33 | List and filter tests check rows against the seed | They compare to `db/seed-data.ts` itself | Pass |
+| TAH-33 | Tests reset the seed first, so they pass twice in a row | Each test rebuilds an in-process Postgres (PGlite) from `db/schema.sql` and the seed | Pass |
+
+The screen halves of these cards come in the Trips page PR: the table, the filter, the Add trip form, the status control. So does TAH-33's browser test.
+
+How it works:
+- Rules are in `schemas/trip.ts` (zod 4), SQL in `services/tripsService.ts`, thin routers in `routes/`.
+- Every value goes into SQL as a `$n` parameter. The only text placed into a query is a fixed list of columns.
+- Money is checked as text (`^\d{1,8}(\.\d{1,2})?$`), so a float with rounding noise or an exponent is refused, never rounded.
+- The date is turned into text by the database (`::text`); without that, node-postgres would make it a JavaScript `Date`.
+- Writes are Admin-only, refused before the input is checked or the database is touched. The JSON body has already been read by then, because the app reads every signed-in request's body in one place (TAH-16).
+- The API connects with the same SSL rules as `db:setup`. On Vercel it will use Supabase's transaction pooler, because the direct database host is IPv6-only.
+
+Automated tests: 118 in `server/` (79 new), 229 across all workspaces, written and seen failing before the code. Each rule was also broken once on purpose:
+- dropping the Admin check failed 2 tests
+- allowing 3 decimals failed 1
+- a non-strict body failed 1
+- not naming an unknown route failed 1
+- removing the date cast failed 6
+- removing the database backstop failed 5
+- ignoring the status filter failed 3
+
+The money cast failed no test when removed. It was doing nothing, so it was taken out (see the AI log).
+
+Security check (the main write surface): clear to merge into `dev`.
+- Access control on writes, with a Viewer's write leaving no row.
+- No SQL built from input.
+- Server-side rules, with the database as a backstop.
+- No mass assignment (`id` and `tripCode` refused).
+- No internal detail in responses.
+- Log lines that name fields but never values.
+- New packages: `pg` and `zod`, plus `@electric-sql/pglite` for tests only. None run install scripts, `zod` has no dependencies, and `npm audit` reports 0 vulnerabilities. No secrets in the commit set (gitleaks).
+
+Live check against Supabase: reads, filter, refusals, one fictional trip (created, then set to Completed) and the Viewer's 403s all behaved as above. The database was then put back to the 15 seed trips with `npm run db:reset -- --yes`, confirmed through the API. Because trip codes are never reused, the next trip added will be TRP-0017.
+
+Not checked yet: the API on Vercel. It needs Supabase's pooler string as `DATABASE_URL` there.
+
 ## TAH-17 + TAH-18 + TAH-19 / M1.3–M1.5 Signed-in shell, design review, Sign In states (2026-12-08)
 
 One branch for three cards: they change the same files (session handling, the top bar, Sign In).

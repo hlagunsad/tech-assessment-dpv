@@ -7,6 +7,7 @@ import { requireAuth, requireRole } from '../src/auth/middleware.js'
 import { createTokenVerifier, type VerifyToken } from '../src/auth/verify-token.js'
 import { errorHandler } from '../src/http-errors.js'
 import { ISSUER, hs256Token, makeKeys, signToken, tamperPayload, unsignedToken, type TestKeys } from './helpers/tokens.js'
+import { unusedDb } from './helpers/unusedDb.js'
 
 let keys: TestKeys
 let attacker: TestKeys
@@ -17,7 +18,7 @@ beforeAll(async () => {
   keys = await makeKeys()
   attacker = await makeKeys() // same kid, different key
   verifyToken = createTokenVerifier({ issuer: ISSUER, jwks: keys.jwks })
-  app = buildApp({ verifyToken })
+  app = buildApp({ db: unusedDb, verifyToken })
 })
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
@@ -162,7 +163,7 @@ describe('everything under /api except /api/health needs a sign-in', () => {
 
 describe('when the check itself breaks', () => {
   it('answers 500 with a plain message and no internal details', async () => {
-    const broken = buildApp({
+    const broken = buildApp({ db: unusedDb,
       verifyToken: async () => {
         throw new Error('connect ETIMEDOUT 10.0.0.1:443 while fetching keys')
       },
@@ -179,7 +180,7 @@ describe('when the check itself breaks', () => {
         throw new errors.JWKSTimeout()
       },
     })
-    const res = await request(buildApp({ verifyToken: offline })).get('/api/me').set(bearer(await viewer()))
+    const res = await request(buildApp({ db: unusedDb, verifyToken: offline })).get('/api/me').set(bearer(await viewer()))
     expectError(res, 500, 'INTERNAL')
   })
 })
@@ -228,7 +229,7 @@ describe('code review findings on PR #5', () => {
         throw new errors.JOSENotSupported('Unsupported key curve for this operation')
       },
     })
-    const res = await request(buildApp({ verifyToken: badKeys })).get('/api/me').set(bearer(await viewer()))
+    const res = await request(buildApp({ db: unusedDb, verifyToken: badKeys })).get('/api/me').set(bearer(await viewer()))
     expectError(res, 500, 'INTERNAL')
   })
 
