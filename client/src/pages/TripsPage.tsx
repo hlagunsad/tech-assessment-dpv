@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { AddTripDialog } from '@/components/features/AddTripDialog'
+import { Notice } from '@/components/features/Notice'
 import { StatusFilter } from '@/components/features/StatusFilter'
 import { TripsTable } from '@/components/features/TripsTable'
 import { Button } from '@/components/ui/button'
@@ -95,15 +95,6 @@ export function TripsPage() {
       {state.kind === 'ready' && state.trips.length > 0 && (
         <TripsTable trips={state.trips} editing={isAdmin ? { onStatusChange: handleStatusChange, saving } : undefined} />
       )}
-    </div>
-  )
-}
-
-/** A message in place of the table: empty, or failed to load. */
-function Notice({ role, children }: { role?: 'alert'; children: ReactNode }) {
-  return (
-    <div role={role} className="flex flex-col items-center gap-3 rounded-lg border bg-card px-4 py-10 text-center text-sm">
-      {children}
     </div>
   )
 }
