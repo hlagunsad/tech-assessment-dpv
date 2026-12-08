@@ -1,0 +1,11 @@
+@import './tokens.css';
+
+:root {
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+body {
+  margin: 0;
+}

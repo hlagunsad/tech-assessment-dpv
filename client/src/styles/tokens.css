@@ -1,0 +1,15 @@
+/* Design tokens: the only place raw colour and spacing values live.
+   Components use these variables, never hex codes. The UI kit (M0.6) builds on them. */
+:root {
+  --color-text: #1f2937;
+  --color-text-muted: #6b7280;
+  --color-surface: #f9fafb;
+  --color-ok: #15803d;
+  --color-error: #b91c1c;
+
+  --space-2: 0.5rem;
+  --space-4: 1rem;
+  --space-8: 2rem;
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}

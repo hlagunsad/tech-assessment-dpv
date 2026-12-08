@@ -1,0 +1,24 @@
+{
+  "name": "tech-assessment-dpv",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Transportation Operations Dashboard: React client + Node.js/Express API on Supabase Postgres",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client && npm run build -w server",
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test -w server",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
