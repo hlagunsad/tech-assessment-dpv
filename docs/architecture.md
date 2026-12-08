@@ -25,8 +25,14 @@ Only the API touches the trips data. The browser talks to Supabase for sign-in o
 ```
 /client                 Vite React app
   src/pages/            LoginPage, DashboardPage, TripsPage
-  src/components/       AddTripDialog, StatusSelect, StatusFilter, StatTile, RouteChart, AppShell
-  src/lib/api.ts        fetch wrapper: adds the token, parses the shared error shape
+  src/components/ui/    the generated kit (shadcn on Base UI): Table, Dialog, Select, Field, toast…
+  src/components/layout/  AppShell, TopBar, SignedInLayout
+  src/components/features/  AuthProvider, StatusBadge, TripsTable, StatusFilter, AddTripDialog (StatTile, RouteChart in M3)
+  src/hooks/            useAuth, useTrips (loads the list, adds a saved trip, changes a status)
+  src/services/         auth.ts, trips.ts (one function per API call)
+  src/lib/api.ts        fetch wrapper: adds the token, parses the shared error shape and its field errors
+  src/lib/tripForm.ts   Add trip rules: a zod copy of the server's basics, run by react-hook-form
+  src/lib/format.ts     money shown as USD, formatted from the exact text the API sends
   src/lib/supabase.ts   Supabase client (publishable key, sign-in only)
 /server                 Express API
   src/app.ts            builds the app (exported for tests, no listen())
@@ -44,6 +50,8 @@ README.md  .env.example
 ```
 
 One `npm run dev` at the root starts both apps; Vite forwards `/api` to Express, so no CORS in development.
+
+**Forms (decided 2026-12-09):** the Add trip form uses react-hook-form with zod 4, the same zod version as the server. The client copies only the basic rules so mistakes show before sending; the server checks everything again and its field errors are shown next to the fields. Sign In stays plain React state: two fields didn't need a form library.
 
 ## 3. Data model
 
