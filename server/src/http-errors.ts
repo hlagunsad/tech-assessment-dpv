@@ -1,11 +1,31 @@
 import type { ErrorRequestHandler, Response } from 'express'
+import { logEvent } from './log.js'
 
 export type ErrorCode = 'UNAUTHENTICATED' | 'FORBIDDEN' | 'NOT_FOUND' | 'VALIDATION_ERROR' | 'INTERNAL'
 
-/** Every failure the API sends has this one shape: { error: { code, message } }. */
-export function sendError(res: Response, status: number, code: ErrorCode, message: string): void {
-  res.status(status).json({ error: { code, message } })
+/** Input problems: field name → what is wrong with it, in plain words. */
+export type FieldErrors = Record<string, string>
+
+/**
+ * Every failure the API sends has this one shape: { error: { code, message } }.
+ * Input errors add the fields at fault: { error: { code, message, fields: { revenue: "…" } } }.
+ */
+export function sendError(res: Response, status: number, code: ErrorCode, message: string, fields?: FieldErrors): void {
+  res.status(status).json({ error: fields ? { code, message, fields } : { code, message } })
 }
+
+/** Thrown when a request's input breaks a rule. errorHandler turns it into a 400 that names the fields. */
+export class ValidationError extends Error {
+  readonly fields: FieldErrors
+
+  constructor(fields: FieldErrors) {
+    super('Some fields are not valid.')
+    this.fields = fields
+  }
+}
+
+/** Thrown when the thing asked for doesn't exist. */
+export class NotFoundError extends Error {}
 
 /** Errors from express.json() when the request body cannot be read. They are the caller's mistake. */
 const BODY_ERRORS: Record<string, { status: number; message: string }> = {
@@ -14,15 +34,42 @@ const BODY_ERRORS: Record<string, { status: number; message: string }> = {
 }
 
 /**
- * Last stop for anything unexpected. The details go to the server log only;
- * the caller gets a plain message, never a stack trace or an internal address.
+ * Postgres errors that mean "this value is not allowed": the database's own rules (CHECK constraints,
+ * types, ranges) behind the API's input checks. If one is ever reached, the caller still gets a 400.
+ */
+const DATABASE_INPUT_ERRORS = new Set([
+  '23514', // check_violation
+  '22P02', // invalid_text_representation
+  '22003', // numeric_value_out_of_range
+  '22007', // invalid_datetime_format
+  '22008', // datetime_field_overflow
+  '22001', // string_data_right_truncation
+])
+
+/**
+ * Last stop for every error. The details go to the server log only;
+ * the caller gets a plain message, never a stack trace, an SQL message or an internal address.
  */
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) {
     next(error)
     return
   }
-  const known = error as { type?: string; status?: unknown; statusCode?: unknown; expose?: unknown } | undefined
+
+  if (error instanceof ValidationError) {
+    // req.path has no query string, so not even a refused ?status= value reaches the log.
+    logEvent('input.refused', { method: req.method, path: req.path, fields: Object.keys(error.fields).sort() })
+    sendError(res, 400, 'VALIDATION_ERROR', error.message, error.fields)
+    return
+  }
+  if (error instanceof NotFoundError) {
+    sendError(res, 404, 'NOT_FOUND', error.message)
+    return
+  }
+
+  const known = error as
+    | { type?: string; status?: unknown; statusCode?: unknown; expose?: unknown; code?: unknown }
+    | undefined
   const bodyError = BODY_ERRORS[known?.type ?? '']
   if (bodyError) {
     sendError(res, bodyError.status, 'VALIDATION_ERROR', bodyError.message)
@@ -35,6 +82,11 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     sendError(res, status, 'VALIDATION_ERROR', 'The request could not be read.')
     return
   }
+
   console.error(`[api] ${req.method} ${req.originalUrl} failed:`, error)
+  if (typeof known?.code === 'string' && DATABASE_INPUT_ERRORS.has(known.code)) {
+    sendError(res, 400, 'VALIDATION_ERROR', 'A value was not accepted. Check the trip details and try again.')
+    return
+  }
   sendError(res, 500, 'INTERNAL', 'Something went wrong on our side. Please try again.')
 }

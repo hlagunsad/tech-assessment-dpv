@@ -54,3 +54,6 @@ server/   Node.js + Express API, with its tests in server/test
 db/       database schema, seed script and their tests
 docs/     architecture notes and the AI log
 ```
+
+Settings and environments (local, preview, production), and why each one is set the way it is:
+`docs/environments.md`.

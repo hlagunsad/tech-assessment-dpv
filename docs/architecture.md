@@ -189,7 +189,9 @@ The two statements run on one connection; `dashboardService` returns both.
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_VIEWER_EMAIL`, `SEED_VIEWER_PASSWORD` | seed only | passwords **yes** |
 
 `.env` is git-ignored from the first commit; `.env.example` lists every name with no values.
-On Vercel the API uses Supabase's pooled connection string; check the current Vercel and Supabase docs at deploy time.
+On Vercel the API uses Supabase's transaction pooler (port 6543) as `DATABASE_URL`, because the direct
+database host is IPv6-only and Vercel's functions connect over IPv4. Every setting, where it is set and
+why, plus a dated log of changes: `docs/environments.md`.
 
 ## 7. Open points for later cards
 
