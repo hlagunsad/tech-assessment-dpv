@@ -1,16 +1,46 @@
-import type { SubmitEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
+import { useNavigate } from 'react-router'
 import { BrandMark } from '@/components/layout/BrandMark'
 import { Button } from '@/components/ui/button'
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { signIn } from '@/services/auth'
 
-// Sign In skeleton (TAH-14): the approved layout with nothing wired up yet.
-// TAH-15 adds the sign-in itself: checking the fields, calling Supabase, showing the message, moving on.
+type FieldErrors = { email?: string; password?: string }
+
+const messages = {
+  invalid: 'Email or password is incorrect',
+  unexpected: 'Sign-in failed, please try again.',
+} as const
+
+/** Sign In: the same for Admin and Viewer. On success the person lands on the Dashboard. */
 export function LoginPage() {
-  // A form with no handler submits by GET, which would put the password in the address bar
-  // and the browser history. Until TAH-15 replaces this, pressing Sign in does nothing.
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+  const [formError, setFormError] = useState('')
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    // Always cancel the browser's own submit: it would send the form by GET and put the password
+    // in the address bar and the browser history.
     event.preventDefault()
+
+    // Empty fields are caught here, before anything is sent. An email of only spaces counts as empty;
+    // a password is taken exactly as typed.
+    const errors: FieldErrors = {}
+    if (email.trim() === '') errors.email = 'Enter your email.'
+    if (password === '') errors.password = 'Enter your password.'
+    setFieldErrors(errors)
+    setFormError('')
+    if (errors.email || errors.password) return
+
+    const result = await signIn(email, password)
+    if (result.ok) {
+      navigate('/dashboard', { replace: true })
+      return
+    }
+    setFormError(messages[result.reason])
   }
 
   return (
@@ -26,18 +56,40 @@ export function LoginPage() {
 
           <form method="post" noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
             <FieldGroup>
-              <Field>
+              <Field data-invalid={fieldErrors.email ? true : undefined}>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
-                <Input id="email" name="email" type="email" autoComplete="username" />
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  aria-invalid={fieldErrors.email ? true : undefined}
+                  aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+                />
+                <FieldError id="email-error">{fieldErrors.email}</FieldError>
               </Field>
-              <Field>
+              <Field data-invalid={fieldErrors.password ? true : undefined}>
                 <FieldLabel htmlFor="password">Password</FieldLabel>
-                <Input id="password" name="password" type="password" autoComplete="current-password" />
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  aria-invalid={fieldErrors.password ? true : undefined}
+                  aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+                />
+                <FieldError id="password-error">{fieldErrors.password}</FieldError>
               </Field>
             </FieldGroup>
 
-            {/* TAH-15 puts "Email or password is incorrect" here. Its height is kept so the form doesn't jump. */}
-            <div role="alert" className="min-h-5 text-sm text-destructive" />
+            {/* The message for the whole form. Its height is kept so the button doesn't jump when it appears. */}
+            <div role="alert" className="min-h-5 text-sm text-destructive">
+              {formError}
+            </div>
 
             <Button type="submit" size="lg" className="w-full">
               Sign in

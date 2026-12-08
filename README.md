@@ -41,6 +41,10 @@ touch Supabase. The sample data and its totals are in `docs/seed-totals.md`.
 - Signing out ends the session in the app, but a copied access token keeps working with the API
   until it expires (about an hour). The API checks tokens against Supabase's public keys instead
   of asking Supabase on every request.
+- The browser keeps the sign-in session in `localStorage` (the Supabase client's default), so a
+  cross-site scripting bug could read it. The app renders no raw HTML, which keeps that risk low.
+- Repeated wrong passwords are slowed only by Supabase's own rate limit on sign-in; the app adds
+  no lockout of its own.
 
 ## Layout
 

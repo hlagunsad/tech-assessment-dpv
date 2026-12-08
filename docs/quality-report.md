@@ -2,6 +2,39 @@
 
 Updated at the end of each card. Newest first.
 
+## TAH-15 / M1.1 Sign in with email and password (2026-12-08)
+
+| Acceptance criterion | How it is checked | Result |
+|---|---|---|
+| The seeded Admin and the seeded Viewer can each sign in and land on the Dashboard | Page tests (success goes to `/dashboard`); live, signed in by hand with both seeded accounts | Pass: each landed on `/dashboard`, which showed "Signed in as … (admin)" and "(viewer)" from `GET /api/me` (200). The same request without the token answers 401, so the token is what the API accepted |
+| A wrong email or password shows "Email or password is incorrect" without saying which | Service tests (every 400 from Supabase counts as wrong details); page tests (the same text for an unknown email and a wrong password); live with an account that doesn't exist | Pass: live, Supabase answered 400 and the page showed exactly that sentence |
+| An empty email or password is caught before anything is sent | Page tests (empty, or spaces only); live with the network log open | Pass: "Enter your email." and "Enter your password." appear under the fields, and no request reached Supabase |
+| There is no sign-up or reset link on the screen | Page test: no links at all | Pass |
+
+How it works:
+- `services/auth.ts` wraps `signInWithPassword` and reports only `ok`, `invalid` or `unexpected`. The page never sees Supabase's own error, so it can't say which field was wrong.
+- `lib/supabase.ts` holds the browser client. It uses the publishable key only, and stops at start-up if either `VITE_` value is missing.
+- `lib/api.ts` (`apiFetch`) adds the access token to every API call and turns the API's error shape into an `ApiError`.
+- `/dashboard` is a placeholder until M3. It shows who `/api/me` says is signed in.
+
+Automated tests: 20 new or rewritten in `client/` (55 in all), written and seen failing before the code. Three behaviours were also broken on purpose to prove the tests catch them:
+- dropping the empty-field check failed 3 tests
+- treating a refused sign-in as "unexpected" failed 2
+- not trimming the email failed 1
+
+Security check (OWASP, for the sign-in surface): clear to merge into `dev`.
+- One message for every wrong-details case, so accounts can't be enumerated.
+- The browser's own form submit is always cancelled and the form is POST, so a password never goes in the URL.
+- Only fixed messages are shown, never raw provider errors.
+- The role is display-only; the server decides every action (TAH-16). Navigation goes to a fixed `/dashboard` only.
+- The production bundle holds the publishable key and no secret key, database URL or seed values. One `sb_secret_` match turned out to be supabase-js's own key-type check; the real secret key value is not in the bundle.
+- Accepted for now, and in the README's known limitations: the session lives in `localStorage` (the supabase-js default), and repeated wrong passwords are slowed only by Supabase's own rate limit.
+- For later cards: sign-out and route guards (TAH-17), sign-in logging (TAH-20), security headers such as a CSP (release cards).
+
+Checks: `npm run check` (lint, type check, 126 tests: 55 client, 39 server, 32 db); `npm audit` 0 vulnerabilities; gitleaks, no leaks in the files to be committed.
+
+Not checked yet: sign-in on the Vercel preview. It needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set for the Preview and Production builds.
+
 ## TAH-14 / M1.0 Sign In screen design and skeleton (2026-12-08)
 
 | Acceptance criterion | How it is checked | Result |
