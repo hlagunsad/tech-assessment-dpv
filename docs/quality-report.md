@@ -2,6 +2,20 @@
 
 Updated at the end of each card. Newest first.
 
+## TAH-16 / M1.2 Server-side role check on every request (2026-12-08)
+
+| Acceptance criterion | How it is checked | Result |
+|---|---|---|
+| No sign-in → 401 with a "not signed in" message | Auth tests; live request without a token | Pass |
+| A Viewer's write request → 403, nothing changes | Guard test: `requireAuth` + `requireRole('admin')` on a write route; the handler never runs for a Viewer | Pass. The real create and status endpoints (M2.4, M2.5) repeat this with the database row checked |
+| The same request from the Admin succeeds | Same guard test | Pass |
+| Expired or tampered token → 401 | Tests with real ES256 signatures: expired, payload edited to admin, foreign key, `alg: none`, HS256 with a guessed secret, wrong issuer, wrong audience. Live: a real Viewer token edited to admin, and one with a broken signature | Pass |
+| The role cannot be changed from the browser | Test: role only in `user_metadata` → 403, both present → `app_metadata` wins. Live: the Viewer called `updateUser({ data: { role: 'admin' } })`; the refreshed token still said viewer and `/api/me` answered viewer | Pass (test value removed afterwards) |
+
+Automated tests: 31 in `server/` (28 new or rewritten), written and seen failing before the code.
+The security check also caught a regression in this card: the new error handler answered a broken
+JSON body with 500. It now answers 400 (413 when too large), with tests.
+
 ## TAH-13 / M0.7 Database schema and seed data (2026-12-08)
 
 | Acceptance criterion | How it is checked | Result |
