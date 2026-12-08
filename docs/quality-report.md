@@ -2,6 +2,46 @@
 
 Updated at the end of each card. Newest first.
 
+## TAH-17 + TAH-18 + TAH-19 / M1.3–M1.5 Signed-in shell, design review, Sign In states (2026-12-08)
+
+One branch for three cards: they change the same files (session handling, the top bar, Sign In).
+
+| Acceptance criterion | How it is checked | Result |
+|---|---|---|
+| TAH-17: the top bar shows the signed-in email and the role | Top bar tests (Admin and Viewer); live as Admin | Pass: "admin@tech-assessment.com" and an "Admin" badge. The role shown comes from `/api/me`, not from the browser. On phones the email is hidden to fit, and the badge stays |
+| TAH-17: Sign out returns to Sign In, and Back doesn't reveal data | Top bar test with page history; live: Trips, Sign out, then Back twice | Pass: Sign In each time, with no top bar or page content |
+| TAH-17: `/trips` or `/dashboard` while signed out leads to Sign In | Route tests; live | Pass |
+| TAH-17: an unknown address leads to the Dashboard | Route tests (signed in: Dashboard; signed out: then Sign In); live | Pass. `/` goes to the Dashboard too |
+| TAH-19: the Sign in button is busy and can't be pressed twice | Page test: "Signing in…", disabled, `aria-busy`; Enter and a second click send nothing more | Pass |
+| TAH-19: network off shows "Could not reach the server, try again" | Service test (Supabase's retryable fetch error, or a thrown fetch error, counts as "network"); page test | Pass in tests. Not tried live with the network off |
+| TAH-19: an expired sign-in is told why at Sign In | Session tests (a sign-out event not caused by this tab's button; `/api/me` answering 401); live: a second tab signed out while the first showed the Dashboard | Pass: the first tab went to Sign In with "Your sign-in has expired. Please sign in again."; the tab that pressed Sign out showed no notice |
+| TAH-18: Sign In and the top bar match the layout at phone and laptop width | Screenshots at 375 px and 1280 px | Pass after a fix: the first top bar didn't fit at 375 px (see the AI log). It's now two rows on phones and one row from the sm width up, with no sideways scroll |
+| TAH-18: sign-in works with the keyboard alone, with a visible focus ring | Live: Tab goes Email → Password → Sign in; Enter on the button | Pass |
+
+How it works:
+- `AuthProvider` (`components/features/AuthProvider.tsx`) is the one place that follows the Supabase session, through `onAuthStateChange`, which also reports the stored session when the app starts. Pages read it with `useAuth()` (`hooks/useAuth.ts`).
+- The callback only records the session; asking `/api/me` happens in a separate effect, because Supabase warns against calling back into it from inside the callback.
+- `SignedInLayout` guards `/dashboard` and `/trips`. It shows nothing while the session is being checked, sends a signed-out visitor to `/login`, and otherwise shows the shell. The guard is for the person's experience only: the API checks every request (TAH-16).
+- Sign out uses `scope: 'local'`, which ends only this browser's session. Supabase's default ends every session of the account, which would sign out a reviewer sharing a demo login. A local sign-out removes the session before contacting the server, so it works offline too.
+- The TAH-12 component preview moved to `/kit`, which exists only while developing. The production bundle has no trace of it (checked in the built files).
+
+Automated tests: 79 in `client/` (150 in all), written and seen failing before the code. Each new behaviour was also broken on purpose:
+- removing the guard failed 5 tests
+- a global sign-out failed 2
+- never marking expiry failed 3
+- a button that never disables failed 1
+
+One protection, a second double-submit guard, failed no test when removed. It turned out to be unnecessary and was taken out (see the AI log).
+
+Security check (session and guard surface): clear to merge into `dev`.
+- The role comes from the server.
+- The guard is the person's experience only; the API stays the gate.
+- Sign-out is local only and leaves no account data in the app.
+- `/kit` and its sample data are absent from the production build.
+- No secret key, database URL or seed value is in the bundle.
+
+Checks: `npm run check` (lint with no warnings, type check, 150 tests: 79 client, 39 server, 32 db); `npm audit` 0 vulnerabilities; gitleaks, no leaks in the files to be committed.
+
 ## TAH-15 / M1.1 Sign in with email and password (2026-12-08)
 
 | Acceptance criterion | How it is checked | Result |

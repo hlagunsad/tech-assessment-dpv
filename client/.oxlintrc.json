@@ -11,6 +11,11 @@
       // next to their components by design. Our own components keep the rule.
       "files": ["src/components/ui/**"],
       "rules": { "react/only-export-components": "off" }
+    },
+    {
+      // Test helpers keep fixtures next to small probe components; Fast Refresh never runs on test files.
+      "files": ["test/**"],
+      "rules": { "react/only-export-components": "off" }
     }
   ]
 }
