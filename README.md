@@ -21,8 +21,9 @@ npm run db:setup       # tables, sample data and the two test logins (safe to ru
 npm run dev            # API on http://localhost:3000, app on http://localhost:5173
 ```
 
-`npm run db:setup` never deletes anything. To start over with only the sample data, run
-`npm run db:reset -- --yes`, which deletes every trip and route first.
+`npm run db:setup` never deletes anything. It loads the sample data only into empty tables, so
+running it again leaves your trips alone and only refreshes the two test logins. To start over
+with only the sample data, run `npm run db:reset -- --yes`, which deletes every trip and route first.
 
 In development the app forwards `/api` requests to the API, so both run as one site.
 

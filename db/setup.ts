@@ -4,6 +4,8 @@
 // Reads ../.env. Never prints a password, key or connection string.
 
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import pg from 'pg'
 import { applySchema, resetData, seedData, type Db } from './database.js'
@@ -46,7 +48,7 @@ async function main(): Promise<void> {
   }
   const env = readEnv()
 
-  const client = new pg.Client({ connectionString: env.DATABASE_URL, ssl: sslOptions() })
+  const client = new pg.Client({ connectionString: withoutSslParams(env.DATABASE_URL), ssl: sslOptions() })
   await client.connect()
   const db: Db = { query: (sql, params) => client.query(sql, params), exec: (sql) => client.query(sql) }
 
@@ -55,8 +57,8 @@ async function main(): Promise<void> {
     if (reset) {
       await resetData(db)
       console.log('Deleted all trips and routes, then reloaded the seed.')
-    } else {
-      await seedData(db)
+    } else if ((await seedData(db)) === 'skipped') {
+      console.log('Tables already hold data, so the sample data was not loaded again (nothing was changed).')
     }
 
     const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
@@ -83,8 +85,26 @@ async function main(): Promise<void> {
  */
 function sslOptions(): pg.ClientConfig['ssl'] {
   const caFile = process.env.DATABASE_CA_CERT?.trim()
-  if (caFile) return { ca: readFileSync(caFile, 'utf8'), rejectUnauthorized: true }
+  if (caFile) {
+    // A relative path is read from the repo root, where .env lives, not from db/.
+    const repoRoot = fileURLToPath(new URL('..', import.meta.url))
+    return { ca: readFileSync(resolve(repoRoot, caFile), 'utf8'), rejectUnauthorized: true }
+  }
+  console.warn(
+    'Warning: DATABASE_CA_CERT is not set, so the database connection is encrypted but the server ' +
+      'is not verified. See .env.example to turn verification on.',
+  )
   return { rejectUnauthorized: false }
+}
+
+/**
+ * node-postgres lets ssl settings in the connection string override the ssl option above,
+ * which would silently drop the CA check. TLS is always configured by sslOptions() instead.
+ */
+function withoutSslParams(connectionString: string): string {
+  const url = new URL(connectionString)
+  for (const key of ['sslmode', 'ssl', 'sslcert', 'sslkey', 'sslrootcert']) url.searchParams.delete(key)
+  return url.toString()
 }
 
 async function printSummary(

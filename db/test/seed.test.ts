@@ -62,6 +62,34 @@ describe('seed data', () => {
     expect(await scalar(db, "select status from trips where trip_code = 'TRP-0012'")).toBe('Completed')
   })
 
+  it('never moves the trip-code counter backwards, so the code of a deleted trip is not reused', async () => {
+    const add = () =>
+      db.query<{ trip_code: string }>(
+        `insert into trips (trip_date, route_id, driver_name, passengers, revenue, operating_cost)
+         select '2026-12-20', id, 'Added Later', 3, 30, 10 from routes limit 1 returning trip_code`,
+      )
+    await add() // TRP-0016
+    await add() // TRP-0017
+    await db.query("delete from trips where trip_code = 'TRP-0017'")
+    await seedData(db)
+    const { rows } = await add()
+    expect(rows[0]?.trip_code).toBe('TRP-0018')
+  })
+
+  it('does not bring back seed trips or routes that people deleted', async () => {
+    await db.query("delete from trips where trip_code = 'TRP-0004'")
+    await seedData(db)
+    expect(await scalar(db, "select count(*) from trips where trip_code = 'TRP-0004'")).toBe('0')
+    expect(await scalar(db, 'select count(*) from trips')).toBe('14')
+  })
+
+  it('does not fail when a route with a seed name already exists under another id', async () => {
+    const other = await freshDb()
+    await applySchema(other)
+    await other.query("insert into routes (name) values ('Route A - Harbor Line')")
+    await expect(seedData(other)).resolves.toBe('skipped')
+  })
+
   it('makes the next trip an Admin adds TRP-0016', async () => {
     const { rows } = await db.query<{ trip_code: string }>(
       `insert into trips (trip_date, route_id, driver_name, passengers, revenue, operating_cost)
