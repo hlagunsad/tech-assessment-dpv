@@ -25,8 +25,15 @@ Only the API touches the trips data. The browser talks to Supabase for sign-in o
 ```
 /client                 Vite React app
   src/pages/            LoginPage, DashboardPage, TripsPage
-  src/components/       AddTripDialog, StatusSelect, StatusFilter, StatTile, RouteChart, AppShell
-  src/lib/api.ts        fetch wrapper: adds the token, parses the shared error shape
+  src/components/ui/    the generated kit (shadcn on Base UI): Table, Dialog, Select, Field, toast…
+  src/components/layout/  AppShell, TopBar, SignedInLayout
+  src/components/features/  AuthProvider, StatusBadge, TripsTable, StatusFilter, AddTripDialog, Notice, StatTile, RouteChart
+  src/hooks/            useAuth, useTrips (loads the list, adds a saved trip, changes a status), useDashboard
+  src/services/         auth.ts, trips.ts, dashboard.ts (one function per API call)
+  src/lib/api.ts        fetch wrapper: adds the token, parses the shared error shape and its field errors
+  src/lib/tripForm.ts   Add trip rules: a zod copy of the server's basics, run by react-hook-form
+  src/lib/format.ts     money shown as USD, formatted from the exact text the API sends
+  src/lib/chart.ts      route chart helpers: axis dollars, route names wrapped to fit
   src/lib/supabase.ts   Supabase client (publishable key, sign-in only)
 /server                 Express API
   src/app.ts            builds the app (exported for tests, no listen())
@@ -44,6 +51,8 @@ README.md  .env.example
 ```
 
 One `npm run dev` at the root starts both apps; Vite forwards `/api` to Express, so no CORS in development.
+
+**Forms (decided 2026-12-09):** the Add trip form uses react-hook-form with zod 4, the same zod version as the server. The client copies only the basic rules so mistakes show before sending; the server checks everything again and its field errors are shown next to the fields. Sign In stays plain React state: two fields didn't need a form library.
 
 ## 3. Data model
 
@@ -154,28 +163,22 @@ A Postgres `CHECK` or foreign-key violation that gets past zod is mapped to a 40
 - **Dates travel as plain `YYYY-MM-DD` strings.** `db.ts` sets the pg type parser for `date` (OID 1082) to return the raw string, so no time-zone shift happens.
 - pg returns `numeric` as strings by default, which the money rule relies on. A test covers both.
 
-### Dashboard query (one round trip)
+### Dashboard query (`services/dashboardService.ts`, built in M3)
 
-```sql
-select
-  count(*)                                                          as total_trips,
-  count(*) filter (where status = 'Completed')                      as completed_trips,
-  coalesce(sum(revenue)        filter (where status = 'Completed'), 0) as total_revenue,
-  coalesce(sum(operating_cost) filter (where status = 'Completed'), 0) as total_expenses,
-  coalesce(sum(revenue - operating_cost) filter (where status = 'Completed'), 0) as total_profit
-from trips;
+One statement with two parts: `totals` (count of every trip, count of completed trips, completed
+revenue and operating cost) and `by_route` (every route, `left join` trips, completed-only sums,
+grouped by route). The totals are joined onto each route row (`left join … on true`, which keeps one
+row when there are no routes), and the service splits them back into `{ totals, byRoute }`.
 
--- chart: every route appears, even with no completed trips
-select r.name,
-       coalesce(sum(t.revenue)        filter (where t.status = 'Completed'), 0) as revenue,
-       coalesce(sum(t.operating_cost) filter (where t.status = 'Completed'), 0) as operating_cost
-from routes r
-left join trips t on t.route_id = r.id
-group by r.name
-order by r.name;
-```
-
-The two statements run on one connection; `dashboardService` returns both.
+Three details matter:
+- **One statement, one moment.** Two statements on a connection pool can run on different
+  connections, and under Postgres' default isolation each statement sees its own moment, so a status
+  change landing between them would make the tiles and the chart disagree. A test counts the
+  statements per dashboard read. (Found by the code review before release; the first version ran two.)
+- `count(*)` is a `bigint`, which node-postgres returns as text; `::int` makes it a number. PGlite
+  returns a number either way, so the server tests parse bigints as text to match production.
+- `round(coalesce(sum(…), 0), 2)` makes every amount two-decimal text (`"0.00"`, `"11380.75"`) and,
+  unlike a fixed-width cast such as `numeric(14,2)`, never overflows however large the sum.
 
 ## 6. Environment variables
 
@@ -189,7 +192,9 @@ The two statements run on one connection; `dashboardService` returns both.
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_VIEWER_EMAIL`, `SEED_VIEWER_PASSWORD` | seed only | passwords **yes** |
 
 `.env` is git-ignored from the first commit; `.env.example` lists every name with no values.
-On Vercel the API uses Supabase's pooled connection string; check the current Vercel and Supabase docs at deploy time.
+On Vercel the API uses Supabase's transaction pooler (port 6543) as `DATABASE_URL`, because the direct
+database host is IPv6-only and Vercel's functions connect over IPv4. Every setting, where it is set and
+why, plus a dated log of changes: `docs/environments.md`.
 
 ## 7. Open points for later cards
 

@@ -1,15 +1,49 @@
-/* Design tokens: the only place raw colour and spacing values live.
-   Components use these variables, never hex codes. The UI kit (M0.6) builds on them. */
+/* Design tokens: the only file where colour values live (a test enforces this).
+   Look: calm neutral greys with one blue for actions and focus. Green, amber and red appear only
+   where they mean something: trip status, success, errors and the cost series in the chart.
+   Colours are OKLCH (lightness 0–1, chroma, hue in degrees), the format shadcn/ui uses.
+   Light theme only: the brief asks for no dark mode. */
 :root {
-  --color-text: #1f2937;
-  --color-text-muted: #6b7280;
-  --color-surface: #f9fafb;
-  --color-ok: #15803d;
-  --color-error: #b91c1c;
+  /* Surfaces and ink: cool slate, so the greys sit with the blue instead of fighting it */
+  --background: oklch(0.985 0.002 250); /* page */
+  --foreground: oklch(0.25 0.02 255); /* body text */
+  --card: oklch(1 0 0); /* tables, panels */
+  --card-foreground: oklch(0.25 0.02 255);
+  --popover: oklch(1 0 0); /* dialogs, menus, toasts */
+  --popover-foreground: oklch(0.25 0.02 255);
+  --muted: oklch(0.96 0.004 250); /* quiet fills: table header, hover */
+  --muted-foreground: oklch(0.5 0.02 255); /* secondary text */
+  --border: oklch(0.91 0.006 250);
+  --input: oklch(0.87 0.008 250); /* input outlines: a step darker than borders */
 
-  --space-2: 0.5rem;
-  --space-4: 1rem;
-  --space-8: 2rem;
+  /* The one accent: route-map blue for primary actions, links and focus rings */
+  --primary: oklch(0.5 0.15 258);
+  --primary-foreground: oklch(0.99 0 0);
+  --ring: oklch(0.5 0.15 258);
 
-  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* shadcn's secondary/accent roles stay neutral, so blue keeps its meaning */
+  --secondary: oklch(0.955 0.005 250);
+  --secondary-foreground: oklch(0.25 0.02 255);
+  --accent: oklch(0.955 0.005 250);
+  --accent-foreground: oklch(0.25 0.02 255);
+
+  /* Meaning */
+  --destructive: oklch(0.53 0.19 27); /* errors, destructive actions */
+  --success: oklch(0.5 0.12 150); /* confirmations, "connected" */
+
+  /* Trip status chips: a pale fill with dark text of the same hue */
+  --status-scheduled: oklch(0.94 0.025 258);
+  --status-scheduled-foreground: oklch(0.4 0.09 258);
+  --status-completed: oklch(0.94 0.05 150);
+  --status-completed-foreground: oklch(0.38 0.1 150);
+  --status-cancelled: oklch(0.94 0.03 27);
+  --status-cancelled-foreground: oklch(0.45 0.15 27);
+
+  /* Dashboard chart (M3): revenue in the accent blue, operating cost in amber.
+     Checked with the dataviz palette validator: told apart under colour-blindness (ΔE 26 worst case)
+     and at least 3:1 against both the page and white cards. A lighter amber failed the 3:1. */
+  --chart-1: oklch(0.55 0.15 258);
+  --chart-2: oklch(0.66 0.15 60);
+
+  --radius: 0.5rem;
 }
