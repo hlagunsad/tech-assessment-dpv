@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiFetch } from '@/lib/api'
+import { ApiError, apiFetch } from '@/lib/api'
 import { resetFakeSupabase } from './helpers/fakeSupabase'
 import { admin, renderApp } from './helpers/renderApp'
 
@@ -72,5 +72,24 @@ describe('the component preview', () => {
     renderApp('/kit')
 
     expect(await screen.findByRole('heading', { name: 'Component preview' })).toBeInTheDocument()
+  })
+})
+
+describe('when the account cannot be checked', () => {
+  it('says so with Retry instead of showing a page with the wrong role; Retry brings the Admin screens back', async () => {
+    // If /api/me fails (not 401), the app doesn't know the role. Showing the page anyway would give an
+    // Admin the Viewer's screens with no explanation.
+    const getMe = vi.fn().mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'Something went wrong on our side. Please try again.')).mockResolvedValue(admin)
+    const { user } = renderApp('/trips', { as: admin, api: { 'GET /api/me': getMe } })
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("We couldn't check your account.")
+    expect(alert).toHaveTextContent('Something went wrong on our side. Please try again.')
+    expect(screen.queryByRole('heading', { level: 1, name: 'Trips' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Trips' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Add trip' })).toBeInTheDocument()
   })
 })

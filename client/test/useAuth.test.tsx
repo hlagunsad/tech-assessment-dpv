@@ -89,6 +89,19 @@ describe('useAuth', () => {
     expect(auth.signOut).not.toHaveBeenCalled()
   })
 
+  it('gives the reason /api/me failed, and asks again on retryMe()', async () => {
+    startSignedInAs(fakeSession(admin.email))
+    apiFetchMock.mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'Something went wrong.')).mockResolvedValue(admin)
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.meError).toBe('Something went wrong.'))
+
+    act(() => result.current.retryMe())
+
+    await waitFor(() => expect(result.current.me).toEqual(admin))
+    expect(result.current.meError).toBeNull()
+    expect(apiFetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it('signOut() ends only this browser session (scope local) and is not reported as expired', async () => {
     startSignedInAs(fakeSession(admin.email))
     apiFetchMock.mockResolvedValue(admin)

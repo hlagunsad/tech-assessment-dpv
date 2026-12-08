@@ -2,6 +2,24 @@
 
 Updated at the end of each card. Newest first.
 
+## Code review before release (2026-12-09)
+
+Two review passes before promoting to staging: one over the Dashboard changes, then one over everything going to production (sign-in, roles, the Trips API and page, the Dashboard). Nine findings, all real. Eight are fixed, each with a test written first and seen failing. One is documented.
+
+| Where | Finding | What was done | Test |
+|---|---|---|---|
+| Dashboard API | The totals and the per-route figures came from two statements, which can see two different moments, so the tiles and the chart could disagree by a trip | One statement now; the code comment and `architecture.md` that claimed "one connection" were wrong and are corrected | Counts statements per read (1); totals still sent with no routes |
+| Dashboard API | Sums were cast to `numeric(14,2)`, which overflows (a 500) past about a trillion dollars | `round(…, 2)` instead, which has no ceiling | 10,001 maximum-value trips add up exactly |
+| Dashboard chart | With amounts of a few dollars, the axis stepped by $0.50 and repeated labels ("$0, $1, $1…") | Whole-dollar steps only | The real chart rendered at a fixed size: labels never repeat; seed labels `$0 … $6,000` |
+| Dashboard chart | A route name with a doubled space got a blank label line on a phone | Names split on any run of spaces | Unit test |
+| Database pool | No `'error'` listener: when Supabase closed an idle connection, Node would throw and the API process would stop | The pool logs it and opens a new connection next time | Emitting the error no longer throws |
+| Account check | If `/api/me` failed with anything but 401, an Admin silently got the Viewer's screens for the session | The signed-in pages show "We couldn't check your account." with the reason and Retry | Hook test; app test: Retry brings back the Admin screens |
+| Error handler | A value the database refused was logged with the full Postgres error, which can hold the typed values, against the "values are never logged" rule | Only the error code, constraint and table are logged | No typed value in any log line |
+| Add trip | Reopening after a failed route load showed the old error and Retry while a new request was already running | Each opening starts a fresh request and shows "Loading routes…" | Reopen test |
+| Database TLS | The deployed API encrypts its database connection but doesn't verify the server's certificate (`DATABASE_CA_CERT` isn't set on Vercel) | The API now warns at start-up, as `db:setup` does; listed in the README's known limitations. The full fix ships Supabase's CA certificate with the API and sets it on Vercel, which needs a settings change | Warning tested; full fix not done |
+
+Automated tests after the fixes: 342 (176 client, 134 server, 32 db).
+
 ## Dashboard: TAH-36 to TAH-44 (M3) (2026-12-09)
 
 One pull request for the whole milestone: `GET /api/dashboard`, the five totals, the revenue and cost by route chart, and the process cards (design, review, states, logging, tests, regression, preview).
@@ -34,7 +52,7 @@ Found by the live check, then fixed:
 - Route names ran into each other at phone width. At 375 px each route gets about 76 px, and "University Express" needs about 105. Names now wrap by whole words to the room each route gets ("Route B" / "University" / "Express"). Tests were written first, and the fix was checked again at 375 px: about 25 px of space between neighbours.
 - The test database hid a missing cast. PGlite returns `count(*)` as a number; node-postgres, which production uses, returns it as text. Removing `::int` failed no test. The server tests now read bigints as text, as production does, and removing the cast fails 4 tests. The live API sends the counts as numbers.
 
-Checked by measuring: the two queries ran at the same time at first. Against Supabase that was no faster than one after the other (about 0.9 s either way on a cold connection, mostly opening it) and took a second connection, so they now run one after the other.
+Checked by measuring: the two queries first ran at the same time, which was no faster against Supabase than one after the other (about 0.9 s either way on a cold connection, mostly opening it). The code review before release then showed that two statements can see two different moments, so the dashboard is now read in one statement (see the code review section above).
 
 How it works:
 - The server does every sum on exact `numeric`; the casts make counts numbers and every amount two-decimal text.

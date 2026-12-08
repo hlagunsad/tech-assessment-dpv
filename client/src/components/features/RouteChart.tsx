@@ -69,6 +69,8 @@ export function RouteChart({ byRoute }: { byRoute: RouteMoney[] }) {
           />
           <YAxis
             width={64}
+            // Whole-dollar steps only: the labels show no cents, so a step of $0.50 would repeat a label.
+            allowDecimals={false}
             tickFormatter={formatUsdTick}
             tick={{ fill: 'var(--color-muted-foreground)', fontSize: 12 }}
             tickLine={false}

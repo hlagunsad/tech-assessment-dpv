@@ -1,5 +1,7 @@
 import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import type { Db } from '../src/db.js'
+import { getDashboard } from '../src/services/dashboardService.js'
 import { expectError, seedRoutes, seedTrips, testApp, type TestApp } from './helpers/testApp.js'
 
 // GET /api/dashboard, checked against the hand-worked totals in docs/seed-totals.md.
@@ -92,6 +94,53 @@ describe('GET /api/dashboard: revenue and cost by route (TAH-38)', () => {
 
     expect(byRoute.map((route) => route.routeName)).toEqual(['Route 0 - Depot Loop', ...seedByRoute.map((route) => route.routeName)])
     expect(byRoute[0]).toMatchObject({ revenue: '0.00', operatingCost: '0.00' })
+  })
+})
+
+describe('GET /api/dashboard: the totals and the chart always agree (code review)', () => {
+  it('reads both in one statement, so they describe the same moment', async () => {
+    // Two statements on a connection pool can run on different connections, and under Postgres'
+    // default isolation each statement sees its own moment: a status change landing between them
+    // would make the tiles and the chart disagree. One statement sees one moment.
+    const statements: string[] = []
+    const counting: Db = {
+      query: (sql, params) => {
+        statements.push(sql)
+        return t.db.query(sql, params)
+      },
+    }
+
+    const dashboard = await getDashboard(counting)
+
+    expect(statements).toHaveLength(1)
+    expect(dashboard).toEqual({ totals: seedTotals, byRoute: seedByRoute })
+  })
+
+  it('still sends the totals when there are no routes at all', async () => {
+    await t.db.exec('delete from trips; delete from routes;')
+
+    expect(await dashboard()).toEqual({
+      totals: { totalTrips: 0, completedTrips: 0, revenue: '0.00', expenses: '0.00', profit: '0.00' },
+      byRoute: [],
+    })
+  })
+})
+
+describe('GET /api/dashboard: very large totals (code review)', () => {
+  it('adds up past a trillion dollars without overflowing', async () => {
+    // 10,001 completed trips at the largest amount a trip can hold (99,999,999.99).
+    await t.db.query(
+      `insert into trips (trip_date, route_id, driver_name, passengers, revenue, operating_cost, status)
+       select '2026-12-01', $1, 'Load Test', 1, 99999999.99, 0, 'Completed' from generate_series(1, 10001)`,
+      [routeId('Route A - Harbor Line')],
+    )
+
+    const { totals } = await dashboard()
+
+    const cents = 1138075n + 10001n * 9999999999n // the seed's completed revenue plus the new trips
+    const expected = `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`
+    expect(totals.revenue).toBe(expected)
+    expect(totals.completedTrips).toBe(10009)
   })
 })
 

@@ -20,13 +20,20 @@ export interface Db {
  * small; Supabase's transaction pooler (DATABASE_URL on Vercel) shares the real connections behind it.
  */
 export function createPool(databaseUrl: string, env: NodeJS.ProcessEnv = process.env): pg.Pool {
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: withoutSslParams(databaseUrl),
     ssl: sslOptions(env),
     max: 3,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
   })
+  // When the server closes an idle connection (the pooler timing it out, a restart), node-postgres
+  // reports it as an 'error' event on the pool. With no listener Node throws it and the whole API
+  // stops. Logged instead: the pool simply opens a new connection for the next query.
+  pool.on('error', (error) => {
+    console.error('[db] An idle database connection was closed:', error.message)
+  })
+  return pool
 }
 
 /**
@@ -38,6 +45,10 @@ function sslOptions(env: NodeJS.ProcessEnv): pg.PoolConfig['ssl'] {
   if (caFile) {
     return { ca: readFileSync(resolve(REPO_ROOT, caFile), 'utf8'), rejectUnauthorized: true }
   }
+  // Said once at start-up, as db:setup does, so an unverified connection is never silent.
+  console.warn(
+    '[db] DATABASE_CA_CERT is not set: the database connection is encrypted, but the server it connects to is not verified.',
+  )
   return { rejectUnauthorized: false }
 }
 

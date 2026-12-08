@@ -68,7 +68,15 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   }
 
   const known = error as
-    | { type?: string; status?: unknown; statusCode?: unknown; expose?: unknown; code?: unknown }
+    | {
+        type?: string
+        status?: unknown
+        statusCode?: unknown
+        expose?: unknown
+        code?: unknown
+        constraint?: unknown
+        table?: unknown
+      }
     | undefined
   const bodyError = BODY_ERRORS[known?.type ?? '']
   if (bodyError) {
@@ -83,10 +91,19 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     return
   }
 
-  console.error(`[api] ${req.method} ${req.originalUrl} failed:`, error)
   if (typeof known?.code === 'string' && DATABASE_INPUT_ERRORS.has(known.code)) {
+    // Postgres's message and detail can both carry what was typed ("abc", the whole failing row),
+    // so only the error code, the constraint and the table are logged.
+    logEvent('db.input_refused', {
+      method: req.method,
+      path: req.path,
+      code: known.code,
+      constraint: known.constraint,
+      table: known.table,
+    })
     sendError(res, 400, 'VALIDATION_ERROR', 'A value was not accepted. Check the trip details and try again.')
     return
   }
+  console.error(`[api] ${req.method} ${req.originalUrl} failed:`, error)
   sendError(res, 500, 'INTERNAL', 'Something went wrong on our side. Please try again.')
 }
