@@ -2,6 +2,36 @@
 
 Updated at the end of each card. Newest first.
 
+## TAH-14 / M1.0 Sign In screen design and skeleton (2026-12-08)
+
+| Acceptance criterion | How it is checked | Result |
+|---|---|---|
+| The Sign In layout is approved | Screenshots at 375 px and 1280 px, and the running page, reviewed before the commit | Pass: approved as built, with the space above the button kept for TAH-15's message |
+| The screen has its own URL and renders an empty skeleton | Route and page tests; Chrome | Pass: `/login` shows the app name, a "Sign in" heading, Email and Password fields with the right input types and autocomplete hints, an empty message area and the Sign in button. No links, no top bar. Works at 375 px (343 px card, no sideways scroll) and 1280 px (384 px card, centred) |
+
+The layout is a centred form: one narrow column, the same at every width.
+
+Router: `react-router` 8.5.3 in declarative mode (`BrowserRouter`, `Routes`, `Route`, `Navigate`). Version 8 needs React 19.2.7 or later and Node 22.22 or later. The repo has React 19.3.1, and Node 24 runs both locally and on Vercel. `react-router-dom` is gone in v8 and is not installed.
+
+Routes:
+- `/` shows the component preview
+- `/login` shows Sign In
+- any other address goes to `/`. TAH-17 points it at the Dashboard.
+
+Automated tests: 7 new in `client/` (35 in all), written and seen failing before the code.
+
+One test checks that the skeleton form can never put a password in the address: the page cancels the browser's own submit, and the form is POST. Its first version could not fail (see the AI log); it was rewritten, and shown to fail when the protection is removed. In Chrome, Enter and the button both left the address at `/login` with no query string.
+
+Keyboard: Tab goes Email → Password → Sign in, with a visible focus ring. The accessibility tree reads "textbox Email", "textbox Password", "button Sign in".
+
+`BrandMark`, the route icon with "Transport Ops", now lives in its own component, shared by the top bar and Sign In. The `AppShell` tests pass unchanged.
+
+Checks:
+- `npm run check`: lint, type check, 106 tests (35 client, 39 server, 32 db)
+- `npm audit`: 0 vulnerabilities
+- gitleaks: no leaks in the files to be committed
+- no console warnings in Chrome
+
 ## TAH-12 / M0.6 Design system: one UI kit, tokens, layout shell (2026-12-08)
 
 | Acceptance criterion | How it is checked | Result |
