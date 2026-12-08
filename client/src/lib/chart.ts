@@ -24,7 +24,8 @@ export function routeNameLines(name: string, maxChars = Infinity): string[] {
 
 function wrapWords(text: string, maxChars: number): string[] {
   const lines: string[] = []
-  for (const word of text.split(' ')) {
+  // Split on any run of spaces, so a doubled or trailing space never makes an empty line.
+  for (const word of text.split(/\s+/).filter(Boolean)) {
     const last = lines.at(-1)
     if (last !== undefined && `${last} ${word}`.length <= maxChars) lines[lines.length - 1] = `${last} ${word}`
     else lines.push(word)

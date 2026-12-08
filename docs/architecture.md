@@ -165,30 +165,20 @@ A Postgres `CHECK` or foreign-key violation that gets past zod is mapped to a 40
 
 ### Dashboard query (`services/dashboardService.ts`, built in M3)
 
-```sql
-select
-  count(*)::int                                                   as "totalTrips",
-  (count(*) filter (where status = 'Completed'))::int             as "completedTrips",
-  coalesce(sum(revenue)        filter (where status = 'Completed'), 0)::numeric(14, 2) as "revenue",
-  coalesce(sum(operating_cost) filter (where status = 'Completed'), 0)::numeric(14, 2) as "expenses",
-  (coalesce(sum(revenue)        filter (where status = 'Completed'), 0)
-   - coalesce(sum(operating_cost) filter (where status = 'Completed'), 0))::numeric(14, 2) as "profit"
-from trips;
+One statement with two parts: `totals` (count of every trip, count of completed trips, completed
+revenue and operating cost) and `by_route` (every route, `left join` trips, completed-only sums,
+grouped by route). The totals are joined onto each route row (`left join … on true`, which keeps one
+row when there are no routes), and the service splits them back into `{ totals, byRoute }`.
 
--- chart: every route appears, even with no completed trips
-select r.id as "routeId", r.name as "routeName",
-       coalesce(sum(t.revenue)        filter (where t.status = 'Completed'), 0)::numeric(14, 2) as "revenue",
-       coalesce(sum(t.operating_cost) filter (where t.status = 'Completed'), 0)::numeric(14, 2) as "operatingCost"
-from routes r
-left join trips t on t.route_id = r.id
-group by r.id, r.name
-order by r.name;
-```
-
-`GET /api/dashboard` sends `{ totals, byRoute }` from these two statements. Three details matter:
-- `count(*)` is a `bigint`, which node-postgres returns as text; `::int` makes it a number. (PGlite returns a number either way, so the server tests parse bigints as text to match production.)
-- `coalesce(sum(…), 0)` is a bare `0` when nothing matches; `::numeric(14,2)` makes every amount two-decimal text (`"0.00"`).
-- The statements run one after the other on one connection. Sending them together took a second connection and measured no faster against Supabase (about 0.9 s either way when the connection is cold).
+Three details matter:
+- **One statement, one moment.** Two statements on a connection pool can run on different
+  connections, and under Postgres' default isolation each statement sees its own moment, so a status
+  change landing between them would make the tiles and the chart disagree. A test counts the
+  statements per dashboard read. (Found by the code review before release; the first version ran two.)
+- `count(*)` is a `bigint`, which node-postgres returns as text; `::int` makes it a number. PGlite
+  returns a number either way, so the server tests parse bigints as text to match production.
+- `round(coalesce(sum(…), 0), 2)` makes every amount two-decimal text (`"0.00"`, `"11380.75"`) and,
+  unlike a fixed-width cast such as `numeric(14,2)`, never overflows however large the sum.
 
 ## 6. Environment variables
 

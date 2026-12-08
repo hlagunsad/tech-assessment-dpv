@@ -20,6 +20,10 @@ describe('routeNameLines', () => {
     expect(routeNameLines('Route C - Airport Shuttle', 30)).toEqual(['Route C', 'Airport Shuttle'])
   })
 
+  it('gives no blank lines for doubled or trailing spaces in a name', () => {
+    expect(routeNameLines('Route D - Night  Bus ', 5)).toEqual(['Route', 'D', 'Night', 'Bus'])
+  })
+
   it('never breaks a word, even one longer than the room', () => {
     expect(routeNameLines('Night Loop', 4)).toEqual(['Night', 'Loop'])
   })

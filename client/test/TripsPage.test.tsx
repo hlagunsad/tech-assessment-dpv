@@ -534,6 +534,27 @@ describe('Add trip (TAH-28)', () => {
   })
 })
 
+describe('Add trip: the route list after a failure (code review)', () => {
+  it('asks again on reopening, without showing the old error and Retry while it waits', async () => {
+    const getRoutes = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'Something went wrong on our side. Please try again.'))
+      .mockImplementation(pending)
+    const { user } = renderApp('/trips', { as: admin, api: { 'GET /api/trips': { trips }, 'GET /api/routes': getRoutes } })
+    let dialog = await openAddTrip(user)
+    await within(dialog).findByText('Something went wrong on our side. Please try again.')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add trip' })).not.toBeInTheDocument())
+    dialog = await openAddTrip(user)
+
+    await waitFor(() => expect(getRoutes).toHaveBeenCalledTimes(2))
+    expect(within(dialog).queryByText('Something went wrong on our side. Please try again.')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox', { name: 'Route' })).toHaveTextContent('Loading routes…')
+  })
+})
+
 describe('Add trip: saving and failures (TAH-31)', () => {
   it('shows Saving… while the trip is sent, and a second press or Enter sends nothing more', async () => {
     const { user } = renderApp('/trips', {

@@ -44,13 +44,14 @@ const defaultAnswers: FakeApi = {
 }
 
 /**
- * Makes the mocked apiFetch answer like the API: /api/me with `me`, anything else from `api` or the
- * defaults above. An address with no answer fails the request, naming it.
+ * Makes the mocked apiFetch answer like the API: /api/me with `me` (unless `api` answers
+ * 'GET /api/me' itself), anything else from `api` or the defaults above. An address with no answer
+ * fails the request, naming it.
  */
 export function fakeApi(me: Me, api: FakeApi = {}) {
   const answers = { ...defaultAnswers, ...api }
   vi.mocked(apiFetch).mockImplementation(async (path: string, init?: RequestInit) => {
-    if (path === '/api/me') return me
+    if (path === '/api/me' && !('GET /api/me' in api)) return me
     const call = toCall(path, init)
     const key = `${call.method} ${call.path}`
     if (!(key in answers)) throw new Error(`The fake API has no answer for ${key}`)

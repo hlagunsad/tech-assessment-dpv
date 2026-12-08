@@ -7,6 +7,13 @@ export type AuthValue = {
   status: 'loading' | 'signed-out' | 'signed-in'
   /** Who the API says is signed in. Null if signed out, or if /api/me failed for a reason other than 401. */
   me: Me | null
+  /**
+   * Why /api/me failed, when it failed for a reason other than an ended sign-in (a 500, no network).
+   * Then `me` is null and the app doesn't know the role, so the signed-in pages show this with Retry.
+   */
+  meError: string | null
+  /** Asks /api/me again, after it failed. */
+  retryMe: () => void
   /** True when the last session ended without the person pressing Sign out. Cleared by the next sign-in. */
   expired: boolean
   /** Ends this browser's session only (other browsers using the same account stay signed in). */

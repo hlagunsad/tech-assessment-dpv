@@ -23,33 +23,35 @@ import { TRIP_STATUSES, type Route, type Trip } from '@/types/trip'
 
 type RoutesState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; routes: Route[] }
 
-/** The routes for the Route dropdown, asked for each time the dialog opens. */
+/**
+ * The routes for the Route dropdown. `reload()` asks again: the dialog calls it each time it opens, and
+ * Retry calls it after a failure. Each answer is kept with the request it belongs to (the same pattern
+ * as useTrips), so while a new request is out the dropdown says "Loading routes…" rather than showing
+ * an old error.
+ */
 function useRoutes(open: boolean) {
-  const [state, setState] = useState<RoutesState>({ kind: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const [request, setRequest] = useState(0)
+  const [result, setResult] = useState<{ request: number; state: RoutesState } | null>(null)
 
   useEffect(() => {
     if (!open) return
     let cancelled = false
     listRoutes().then(
       (routes) => {
-        if (!cancelled) setState({ kind: 'ready', routes })
+        if (!cancelled) setResult({ request, state: { kind: 'ready', routes } })
       },
       (error: unknown) => {
-        if (!cancelled) setState({ kind: 'error', message: messageFor(error) })
+        if (!cancelled) setResult({ request, state: { kind: 'error', message: messageFor(error) } })
       },
     )
     return () => {
       cancelled = true
     }
-  }, [open, attempt])
+  }, [open, request])
 
-  function retry() {
-    setState({ kind: 'loading' })
-    setAttempt((n) => n + 1)
-  }
-
-  return { state, retry }
+  const reload = () => setRequest((n) => n + 1)
+  const state: RoutesState = result?.request === request ? result.state : { kind: 'loading' }
+  return { state, reload }
 }
 
 const statusItems = Object.fromEntries(TRIP_STATUSES.map((status) => [status, status]))
@@ -79,10 +81,11 @@ export function AddTripDialog({ onAdded }: { onAdded: (trip: Trip) => void }) {
   function changeOpen(next: boolean) {
     // While a save is in flight the dialog stays, so its result (and any error) has somewhere to show.
     if (isSubmitting) return
-    // Each opening starts from an empty form.
+    // Each opening starts from an empty form and fresh routes.
     if (next) {
       reset(emptyTripForm)
       setFormError('')
+      routes.reload()
     }
     setOpen(next)
   }
@@ -177,7 +180,7 @@ export function AddTripDialog({ onAdded }: { onAdded: (trip: Trip) => void }) {
               {routes.state.kind === 'error' && (
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <p className="text-destructive">{routes.state.message}</p>
-                  <Button type="button" variant="outline" size="sm" onClick={routes.retry}>
+                  <Button type="button" variant="outline" size="sm" onClick={routes.reload}>
                     Retry
                   </Button>
                 </div>
