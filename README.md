@@ -5,6 +5,8 @@ React (Vite) client, Node.js + Express API, PostgreSQL on Supabase. All data is 
 
 > Work in progress. The steps below cover what exists so far.
 
+Live: https://tech-assessment-dpv.vercel.app (production, deployed from `main`)
+
 ## Requirements
 
 - Node.js 22 or newer (developed on 24)
@@ -14,9 +16,13 @@ React (Vite) client, Node.js + Express API, PostgreSQL on Supabase. All data is 
 
 ```bash
 npm install
-cp .env.example .env   # then fill in the values
+cp .env.example .env   # then fill in the values from your Supabase project
+npm run db:setup       # tables, sample data and the two test logins (safe to run again)
 npm run dev            # API on http://localhost:3000, app on http://localhost:5173
 ```
+
+`npm run db:setup` never deletes anything. To start over with only the sample data, run
+`npm run db:reset -- --yes`, which deletes every trip and route first.
 
 In development the app forwards `/api` requests to the API, so both run as one site.
 
@@ -26,11 +32,14 @@ In development the app forwards `/api` requests to the API, so both run as one s
 npm run check   # lint + type check + tests
 ```
 
+The database tests run on PGlite, a Postgres that runs inside the test process, so they never
+touch Supabase. The sample data and its totals are in `docs/seed-totals.md`.
+
 ## Layout
 
 ```
 client/   React + Vite app
 server/   Node.js + Express API, with its tests in server/test
-db/       database schema and seed script
+db/       database schema, seed script and their tests
 docs/     architecture notes and the AI log
 ```
