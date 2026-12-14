@@ -110,7 +110,7 @@ the work, read each change before it went in, and merged every pull request myse
 and had to fail before the code was written. After each piece worked, every rule was broken once on
 purpose to prove its test catches it; twice that showed a piece of code was doing nothing, and it
 was removed. Each milestone was checked in the real app as both roles. Mistakes the assistant made
-are logged in `docs/ai-log.md` (17 entries).
+are logged in `docs/ai-log.md` (21 entries).
 
 **One time it got it wrong.** The first seed script it wrote re-inserted the sample rows on every
 run and reset the trip-code counter to the highest code left in the table, while its own comments
@@ -138,6 +138,8 @@ is a claim, so write the test that would prove it wrong.
 - Secrets: gitleaks over the whole history.
 
 ## Technical summary
+
+How I used AI and how I tested are under [Using AI](#using-ai) above.
 
 ### Architecture
 
@@ -174,7 +176,7 @@ Supabase Postgres (through the transaction pooler in production)
 | Money | `numeric(10,2)` in Postgres, sent as exact text, summed in SQL | Totals add up to the cent; no floating point touches money |
 | Can passengers be 0? | Yes, a whole number from 0 to 100 | A vehicle can run empty; fractions and negatives can't exist |
 | Where is input checked? | zod on the server is the rule; database CHECK constraints are a backstop; the form copies the basics and shows the server's field errors | Only the server can be trusted |
-| Where are the dashboard totals worked out? | Two SQL queries on the server | Not summed in the browser |
+| Where are the dashboard totals worked out? | One SQL statement on the server | Not summed in the browser, and the tiles and the chart always come from the same moment |
 | Where does filtering happen? | On the server, `GET /api/trips?status=`, only the three statuses accepted | The brief puts getting the list on the backend |
 | Test logins without committing passwords | The setup script reads them from `.env`; they're sent by email | The brief asks for logins and forbids committed passwords |
 | Sign out | Ends the session in this browser only | The demo logins are shared; signing out everywhere would sign out other reviewers |
